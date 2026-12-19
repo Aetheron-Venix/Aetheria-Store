@@ -24,7 +24,7 @@ const REFRESH_AFTER_DAYS = 14;
 
 async function currentToken() {
   const saved = await getJSON("meta", "ig-token");
-  return saved?.token || process.env.INSTAGRAM_TOKEN || "";
+  return tidyToken(saved?.token || process.env.INSTAGRAM_TOKEN || "");
 }
 
 async function apiGet(url) {
@@ -46,15 +46,25 @@ async function apiGet(url) {
 // different addresses. We try the first, then the second, so either token works.
 const HOSTS = [GRAPH, "https://graph.facebook.com/v21.0"];
 async function apiGetAny(pathAndQuery) {
-  let firstError = null;
+  const problems = [];
   for (const host of HOSTS) {
     try {
       return await apiGet(host + pathAndQuery);
     } catch (err) {
-      firstError = firstError || err;
+      problems.push(`${host.replace("https://", "").split("/")[0]}: ${err.message}`);
     }
   }
-  throw firstError;
+  throw new Error(problems.join("  |  "));
+}
+
+// Cleans up a pasted token (stray spaces, quotes or line breaks).
+function tidyToken(raw) {
+  return String(raw || "").replace(/\s+/g, "").replace(/^["'`]+|["'`]+$/g, "");
+}
+
+// Safe hint about the token: its first 4 characters and its length, never the rest.
+function tokenHint(token) {
+  return token ? `token starts with "${token.slice(0, 4)}", ${token.length} characters` : "no token";
 }
 
 // Long-lived tokens last 60 days; refreshing keeps ours alive indefinitely.
@@ -123,8 +133,10 @@ export async function instagramStatus() {
 
 export async function runInstagramSync({ pages = 1 } = {}) {
   const result = { ok: false, at: new Date().toISOString(), imported: 0, skipped: 0, needsPrice: 0, error: null };
+  let hint = "no token";
   try {
     let token = await currentToken();
+    hint = tokenHint(token);
     if (!token) throw new Error("INSTAGRAM_TOKEN is not set in Netlify yet.");
     token = await refreshTokenIfNeeded(token);
 
@@ -166,7 +178,8 @@ export async function runInstagramSync({ pages = 1 } = {}) {
     result.ok = true;
   } catch (err) {
     // Never leak the token in an error message.
-    result.error = String(err.message || err).replace(/access_token=[^&\s]+/g, "access_token=***");
+    result.error =
+      String(err.message || err).replace(/access_token=[^&\s]+/g, "access_token=***") + `  [${hint}]`;
   }
   await putJSON("meta", "ig-status", result);
   return result;
