@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cart and checkout | Aetheria Studio</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#07070d">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<header class="site-header">
+  <a class="brand" href="/"><span class="mark" aria-hidden="true"></span><span>Aetheria Studio</span></a>
+  <nav aria-label="Main">
+    <a href="/shop.html">Shop</a>
+    <a href="/policies.html">Policies</a>
+    <a class="cart-link" href="/cart.html">Cart <span class="count" data-cart-count>0</span></a>
+  </nav>
+</header>
+
+<main class="page" id="cart-root">
+  <h1>Your cart</h1>
+  <p id="cart-loading" class="muted">Loading your cart...</p>
+
+  <div id="cart-empty" class="empty" hidden>
+    <p>Your cart is empty.</p>
+    <a class="btn" href="/shop.html">Browse the shop</a>
+  </div>
+
+  <div id="cart-content" class="cart-grid" hidden>
+    <section class="panel" aria-label="Items">
+      <div id="lines"></div>
+      <div class="totals">
+        <div><span>Subtotal</span><span id="t-sub"></span></div>
+        <div><span>Shipping</span><span id="t-ship"></span></div>
+        <div class="grand"><span>Total</span><span id="t-total"></span></div>
+        <p class="muted small" id="ship-hint"></p>
+      </div>
+    </section>
+
+    <form class="panel" id="checkout" novalidate>
+      <h2>Delivery details</h2>
+      <div class="form-grid">
+        <div class="full"><label for="f-name">Full name</label><input id="f-name" name="name" autocomplete="name" required></div>
+        <div><label for="f-phone">Mobile number</label><input id="f-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="98765 43210" required></div>
+        <div><label for="f-email">Email (optional)</label><input id="f-email" name="email" type="email" autocomplete="email"></div>
+        <div class="full"><label for="f-line1">Address</label><input id="f-line1" name="line1" autocomplete="address-line1" placeholder="House no., street" required></div>
+        <div class="full"><label for="f-line2">Landmark / area (optional)</label><input id="f-line2" name="line2" autocomplete="address-line2"></div>
+        <div><label for="f-city">City</label><input id="f-city" name="city" autocomplete="address-level2" required></div>
+        <div><label for="f-state">State</label><input id="f-state" name="state" autocomplete="address-level1" required></div>
+        <div><label for="f-pin">PIN code</label><input id="f-pin" name="pincode" inputmode="numeric" maxlength="6" autocomplete="postal-code" required></div>
+        <div class="full"><label for="f-note">Note for us (optional)</label><input id="f-note" name="note" maxlength="500"></div>
+      </div>
+
+      <h2 style="margin-top:1.4rem">Payment</h2>
+      <div class="methods" id="methods"></div>
+
+      <p class="error" id="form-error" role="alert" hidden></p>
+      <button class="btn" id="place-btn" type="submit" style="width:100%">Place order</button>
+      <p class="muted small" style="margin-top:.8rem">By placing an order you agree to our <a href="/policies.html">shipping &amp; returns policy</a>.</p>
+    </form>
+  </div>
+
+  <div id="order-done" class="panel success" hidden></div>
+  <noscript><p class="empty">The cart needs JavaScript. To order without it, message us on Instagram or call us.</p></noscript>
+</main>
+
+<footer class="site-footer">
+  <div>
+    <strong>Aetheria Studio</strong>
+    <p class="muted" data-tagline>Beautiful things, straight from the studio.</p>
+  </div>
+  <div>
+    <p><a href="tel:+917356780923" data-phone-link><span data-phone>+91 73567 80923</span></a></p>
+    <p><a href="https://instagram.com/_aetheria.studio_" rel="noopener" data-ig-link>@<span data-handle>_aetheria.studio_</span></a></p>
+  </div>
+  <div>
+    <p><a href="/shop.html">Shop</a> · <a href="/cart.html">Cart</a> · <a href="/policies.html">Shipping &amp; returns</a></p>
+  </div>
+</footer>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script src="/js/app.js" defer></script>
+</body>
+</html>

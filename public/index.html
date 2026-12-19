@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aetheria Studio</title>
+<meta name="description" content="Aetheria Studio: beautiful things, straight from the studio. Shop online with Razorpay, UPI or cash on delivery.">
+<meta name="theme-color" content="#07070d">
+<meta property="og:title" content="Aetheria Studio">
+<meta property="og:description" content="Beautiful things, straight from the studio.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<header class="site-header">
+  <a class="brand" href="/"><span class="mark" aria-hidden="true"></span><span>Aetheria Studio</span></a>
+  <nav aria-label="Main">
+    <a href="/shop.html">Shop</a>
+    <a href="/policies.html">Policies</a>
+    <a class="cart-link" href="/cart.html">Cart <span class="count" data-cart-count>0</span></a>
+  </nav>
+</header>
+
+<main>
+  <section class="hero">
+    <div>
+      <p class="eyebrow">Welcome to</p>
+      <h1>Aetheria Studio</h1>
+      <p class="lead" data-tagline>Beautiful things, straight from the studio.</p>
+      <div class="actions">
+        <a class="btn" href="/shop.html">Shop the collection</a>
+        <a class="btn ghost" href="https://instagram.com/_aetheria.studio_" rel="noopener" data-ig-link>Follow @<span data-handle>_aetheria.studio_</span></a>
+      </div>
+      <form class="search-inline" action="/shop.html" method="get" role="search">
+        <label class="sr" for="home-q" style="position:absolute;left:-9999px">Search products</label>
+        <input id="home-q" name="q" type="search" placeholder="Search products...">
+        <button class="btn small" type="submit">Search</button>
+      </form>
+    </div>
+    <div class="orb" aria-hidden="true">
+      <div class="ring r3"></div>
+      <div class="ring r2"></div>
+      <div class="ring r1"></div>
+      <div class="core"></div>
+    </div>
+  </section>
+
+  <section class="page" id="latest-section" hidden>
+    <div class="section-head">
+      <h2>Latest pieces</h2>
+      <a href="/shop.html">See everything &rarr;</a>
+    </div>
+    <div class="grid" id="latest"></div>
+  </section>
+
+  <section class="page">
+    <div class="features">
+      <div class="feature"><h3>Straight from Instagram</h3><p>New posts from <strong>@<span data-handle>_aetheria.studio_</span></strong> show up in the shop automatically.</p></div>
+      <div class="feature"><h3>Pay your way</h3><p>Cards, UPI and netbanking through Razorpay, UPI after we confirm your order, or cash on delivery.</p></div>
+      <div class="feature"><h3>Talk to a person</h3><p>Questions about an order? Call or WhatsApp <a href="tel:+917356780923" data-phone-link><span data-phone>+91 73567 80923</span></a>.</p></div>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div>
+    <strong>Aetheria Studio</strong>
+    <p class="muted" data-tagline>Beautiful things, straight from the studio.</p>
+  </div>
+  <div>
+    <p><a href="tel:+917356780923" data-phone-link><span data-phone>+91 73567 80923</span></a></p>
+    <p><a href="https://instagram.com/_aetheria.studio_" rel="noopener" data-ig-link>@<span data-handle>_aetheria.studio_</span></a></p>
+  </div>
+  <div>
+    <p><a href="/shop.html">Shop</a> · <a href="/cart.html">Cart</a> · <a href="/policies.html">Shipping &amp; returns</a></p>
+  </div>
+</footer>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script src="/js/app.js" defer></script>
+</body>
+</html>

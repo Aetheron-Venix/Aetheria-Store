@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Owner | Aetheria Studio</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#07070d">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<header class="site-header">
+  <a class="brand" href="/"><span class="mark" aria-hidden="true"></span><span>Aetheria Studio &middot; Owner</span></a>
+  <nav><button class="btn ghost small" id="logout" type="button" hidden>Log out</button></nav>
+</header>
+
+<main class="owner-wrap">
+  <!-- login -->
+  <section id="login" class="login-box panel" hidden>
+    <h2>Owner login</h2>
+    <form id="login-form">
+      <label for="pw">Password</label>
+      <input id="pw" type="password" autocomplete="current-password" required>
+      <p class="error" id="login-error" hidden></p>
+      <p><button class="btn" type="submit" style="width:100%;margin-top:1rem">Log in</button></p>
+    </form>
+  </section>
+
+  <!-- dashboard -->
+  <section id="app" hidden>
+    <div class="tabs" role="tablist">
+      <button class="tab on" data-tab="orders" role="tab">Orders <span class="count" id="new-count" hidden>0</span></button>
+      <button class="tab" data-tab="products" role="tab">Products</button>
+      <button class="tab" data-tab="instagram" role="tab">Instagram</button>
+      <span class="spacer"></span>
+      <button class="btn ghost small" id="refresh" type="button">Refresh</button>
+    </div>
+
+    <!-- orders -->
+    <div id="tab-orders">
+      <div class="toolbar">
+        <input id="o-search" type="search" placeholder="Search name, phone, order no., city...">
+        <select id="o-filter">
+          <option value="">All orders</option>
+          <option value="new">New</option>
+          <option value="confirmed">Confirmed</option>
+          <option value="packed">Packed</option>
+          <option value="shipped">Shipped</option>
+          <option value="delivered">Delivered</option>
+          <option value="cancelled">Cancelled</option>
+        </select>
+        <button class="btn small" id="csv" type="button">Download CSV</button>
+      </div>
+      <p class="muted small" id="o-summary"></p>
+      <div id="orders"></div>
+    </div>
+
+    <!-- products -->
+    <div id="tab-products" hidden>
+      <div class="toolbar">
+        <button class="btn small" id="add-product" type="button">+ Add product</button>
+        <span class="muted small" id="p-summary"></span>
+      </div>
+      <div id="product-form-host"></div>
+      <div id="products"></div>
+    </div>
+
+    <!-- instagram -->
+    <div id="tab-instagram" hidden>
+      <div class="panel">
+        <h2>Instagram import</h2>
+        <p class="muted">New posts are pulled in automatically every hour. A post that has a price in its caption (like <code>₹1,299</code> or <code>Rs 450</code>) goes live straight away. A post with no price is added hidden so you can set one.</p>
+        <p id="ig-status" class="notice">Checking...</p>
+        <button class="btn" id="ig-sync" type="button">Import now (reads back up to 200 posts)</button>
+        <p class="muted small" style="margin-top:1rem">Posts you delete here are not imported again. Posts you edit are never overwritten.</p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script src="/owner/owner.js" defer></script>
+</body>
+</html>

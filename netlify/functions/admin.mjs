@@ -1,0 +1,165 @@
+import crypto from "node:crypto";
+import { json, clean } from "../lib/util.mjs";
+import { adminConfigured, checkPassword, makeToken, isAdmin } from "../lib/auth.mjs";
+import { allOrders, getOrder, saveOrder, ORDER_STATUSES, PAYMENT_STATUSES } from "../lib/orders.mjs";
+import {
+  allProducts,
+  getProductIncludingDeleted,
+  saveProduct,
+  newProductId,
+  normalizeProductInput,
+} from "../lib/products.mjs";
+import { putBinary } from "../lib/store.mjs";
+import { runInstagramSync, instagramStatus } from "../lib/instagram.mjs";
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function csvCell(value) {
+  let s = String(value ?? "");
+  // Stops spreadsheet programs from running text such as "=1+1" typed by a customer.
+  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+  return `"${s.replace(/"/g, '""')}"`;
+}
+
+function ordersToCsv(orders) {
+  const head = [
+    "Order ID", "Date", "Order status", "Payment method", "Payment status", "Items",
+    "Subtotal", "Shipping", "Total", "Name", "Phone", "Email",
+    "Address line 1", "Address line 2", "City", "State", "PIN code", "Customer note", "Owner note", "Razorpay payment ID",
+  ];
+  const rows = orders.map((o) => [
+    o.id, o.createdAt, o.status, o.paymentMethod, o.paymentStatus,
+    o.items.map((i) => `${i.qty} x ${i.title} (Rs ${i.price})`).join("; "),
+    o.subtotal, o.shipping, o.total,
+    o.customer.name, o.customer.phone, o.customer.email,
+    o.customer.line1, o.customer.line2, o.customer.city, o.customer.state, o.customer.pincode,
+    o.note, o.ownerNote, o.razorpay?.paymentId || "",
+  ]);
+  return "\uFEFF" + [head, ...rows].map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
+}
+
+const MIME_EXT = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
+
+export default async (req) => {
+  const url = new URL(req.url);
+  const path = url.pathname.replace(/^\/api\/admin\/?/, "").replace(/\/+$/, "");
+  const parts = path.split("/").filter(Boolean);
+  const method = req.method;
+
+  try {
+    // ---- login (the only route that does not need a token) ----
+    if (parts[0] === "login" && method === "POST") {
+      if (!adminConfigured()) return json({ error: "ADMIN_PASSWORD is not set in Netlify (it needs at least 6 characters)." }, 503);
+      let body = {};
+      try {
+        body = await req.json();
+      } catch {
+        /* empty */
+      }
+      await sleep(400); // slows down password guessing
+      if (!checkPassword(body.password)) return json({ error: "Wrong password." }, 401);
+      return json({ ok: true, token: makeToken() });
+    }
+
+    if (!isAdmin(req)) return json({ error: "Please log in." }, 401);
+
+    // ---- orders ----
+    if (parts[0] === "orders" && !parts[1] && method === "GET") {
+      return json({ orders: await allOrders() });
+    }
+    if (parts[0] === "orders.csv" && method === "GET") {
+      const csv = ordersToCsv(await allOrders());
+      return new Response(csv, {
+        headers: {
+          "content-type": "text/csv; charset=utf-8",
+          "content-disposition": `attachment; filename="aetheria-orders-${new Date().toISOString().slice(0, 10)}.csv"`,
+          "cache-control": "no-store",
+        },
+      });
+    }
+    if (parts[0] === "orders" && parts[1] && method === "POST") {
+      const order = await getOrder(parts[1]);
+      if (!order) return json({ error: "Order not found." }, 404);
+      const body = await req.json();
+      if (body.status !== undefined) {
+        if (!ORDER_STATUSES.includes(body.status)) return json({ error: "Invalid status." }, 400);
+        order.status = body.status;
+      }
+      if (body.paymentStatus !== undefined) {
+        if (!PAYMENT_STATUSES.includes(body.paymentStatus)) return json({ error: "Invalid payment status." }, 400);
+        order.paymentStatus = body.paymentStatus;
+        if (body.paymentStatus === "paid" && !order.paidAt) order.paidAt = new Date().toISOString();
+      }
+      if (body.ownerNote !== undefined) order.ownerNote = clean(body.ownerNote, 1000);
+      await saveOrder(order);
+      return json({ ok: true, order });
+    }
+
+    // ---- products ----
+    if (parts[0] === "products" && !parts[1] && method === "GET") {
+      return json({ products: await allProducts() });
+    }
+    if (parts[0] === "products" && !parts[1] && method === "POST") {
+      const input = normalizeProductInput(await req.json());
+      if (input.errors.length) return json({ error: input.errors[0] }, 400);
+      const now = new Date().toISOString();
+      const product = await saveProduct({
+        id: await newProductId(),
+        ...input.value,
+        source: "manual",
+        createdAt: now,
+        updatedAt: now,
+      });
+      return json({ ok: true, product });
+    }
+    if (parts[0] === "products" && parts[1] && method === "PUT") {
+      const existing = await getProductIncludingDeleted(parts[1]);
+      if (!existing || existing.deleted) return json({ error: "Product not found." }, 404);
+      const input = normalizeProductInput(await req.json(), existing);
+      if (input.errors.length) return json({ error: input.errors[0] }, 400);
+      const product = await saveProduct({ ...existing, ...input.value, updatedAt: new Date().toISOString() });
+      return json({ ok: true, product });
+    }
+    if (parts[0] === "products" && parts[1] && method === "DELETE") {
+      const existing = await getProductIncludingDeleted(parts[1]);
+      if (!existing) return json({ error: "Product not found." }, 404);
+      // Soft delete, so an Instagram post you removed is not re-imported next hour.
+      await saveProduct({ ...existing, deleted: true, active: false, updatedAt: new Date().toISOString() });
+      return json({ ok: true });
+    }
+
+    // ---- photo upload (browser shrinks the photo first) ----
+    if (parts[0] === "upload" && method === "POST") {
+      const body = await req.json();
+      const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(body.dataUrl || ""));
+      if (!m) return json({ error: "Please upload a JPG, PNG or WebP photo." }, 400);
+      const buffer = Buffer.from(m[2], "base64");
+      if (buffer.length > 4 * 1024 * 1024) return json({ error: "Photo is too large." }, 400);
+      const key = `up-${Date.now().toString(36)}-${crypto.randomBytes(4).toString("hex")}`;
+      await putBinary("images", key, buffer, m[1]);
+      return json({ ok: true, url: `/img/${key}`, ext: MIME_EXT[m[1]] });
+    }
+
+    // ---- Instagram ----
+    if (parts[0] === "instagram" && parts[1] === "status" && method === "GET") {
+      return json(await instagramStatus());
+    }
+    if (parts[0] === "instagram" && parts[1] === "sync" && method === "POST") {
+      let body = {};
+      try {
+        body = await req.json();
+      } catch {
+        /* empty */
+      }
+      const pages = Math.min(Math.max(Number(body.pages) || 4, 1), 8);
+      return json(await runInstagramSync({ pages }));
+    }
+
+    return json({ error: "Not found." }, 404);
+  } catch (err) {
+    console.error("admin error:", err);
+    return json({ error: "Something went wrong." }, 500);
+  }
+};
+
+export const config = { path: "/api/admin/*" };
