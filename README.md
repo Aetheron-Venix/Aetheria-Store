@@ -3,7 +3,7 @@
 Website for Instagram @_aetheria.studio_, running on Netlify.
 Contact: +91 73567 80923
 
-- Intro page, shop with search, product pages, cart and checkout, policies
+- Intro pages, shop with search, product pages, cart and checkout, policies
 - Payments: Razorpay (online), cash on delivery, UPI after confirmation
 - Private owner page at `/owner/`: orders with full customer details and addresses, status changes, CSV export, product management, Instagram import
 - Google Shopping product feed at `/feed.xml`, plus `/sitemap.xml` and `/robots.txt`
