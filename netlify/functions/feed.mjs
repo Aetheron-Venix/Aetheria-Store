@@ -1,5 +1,6 @@
 import { CONFIG } from "../lib/config.mjs";
 import { publicProducts } from "../lib/products.mjs";
+import { getCategories } from "../lib/categories.mjs";
 import { siteUrl, xmlSafe } from "../lib/util.mjs";
 
 // Google Merchant Center product feed (RSS 2.0 with Google's "g:" fields).
@@ -9,6 +10,7 @@ import { siteUrl, xmlSafe } from "../lib/util.mjs";
 export default async (req) => {
   const base = siteUrl(req);
   const abs = (u) => (u.startsWith("/") ? base + u : u);
+  const catNames = Object.fromEntries((await getCategories()).map((c) => [c.slug, c.name]));
   const products = (await publicProducts()).filter((p) => p.price > 0 && p.images.length > 0);
 
   const items = products
@@ -26,7 +28,7 @@ export default async (req) => {
 ${extra}
       <g:availability>${p.inStock ? "in_stock" : "out_of_stock"}</g:availability>
       <g:price>${p.price.toFixed(2)} INR</g:price>
-      <g:condition>new</g:condition>
+      <g:condition>new</g:condition>${catNames[p.category] ? `\n      <g:product_type>${xmlSafe(catNames[p.category])}</g:product_type>` : ""}
       <g:brand>${xmlSafe(CONFIG.storeName)}</g:brand>
       <g:identifier_exists>no</g:identifier_exists>
     </item>`;

@@ -1,4 +1,5 @@
 import { getJSON, putJSON, putBinary } from "./store.mjs";
+import { getCategories, categoryFromCaption } from "./categories.mjs";
 import {
   allProducts,
   getProductIncludingDeleted,
@@ -123,6 +124,21 @@ async function imagesForPost(post, token) {
   return out;
 }
 
+// Turns Meta's technical error into a plain next step for the owner page.
+export function explainInstagramError(message) {
+  const m = String(message || "").toLowerCase();
+  if (m.includes("not set")) return "Add INSTAGRAM_TOKEN in Netlify (Site configuration > Environment variables), then redeploy.";
+  if (m.includes("cannot parse access token") || m.includes("invalid oauth") || m.includes("invalid access token") || m.includes("session has expired") || m.includes("error validating access token"))
+    return "The token is wrong or has expired. Generate a new long-lived token in the Meta developer dashboard, paste it into INSTAGRAM_TOKEN in Netlify, and redeploy.";
+  if (m.includes("permission") || m.includes("(#10)") || m.includes("(#200)") || m.includes("not authorized") || m.includes("tester"))
+    return "Instagram refused access. Check that the account is a Professional (Business or Creator) account, that it is added as an Instagram tester and the invite is accepted, and that the token was created for that account.";
+  if (m.includes("http 429") || m.includes("rate limit") || m.includes("too many calls"))
+    return "Instagram is limiting requests for now. Wait an hour and try again.";
+  if (m.includes("http 5") || m.includes("temporarily") || m.includes("unexpected error"))
+    return "Instagram had a temporary problem. Try again in a few minutes.";
+  return "";
+}
+
 export async function instagramStatus() {
   const status = (await getJSON("meta", "ig-status")) || null;
   return {
@@ -139,6 +155,7 @@ export async function runInstagramSync({ pages = 1 } = {}) {
     hint = tokenHint(token);
     if (!token) throw new Error("INSTAGRAM_TOKEN is not set in Netlify yet.");
     token = await refreshTokenIfNeeded(token);
+    const categories = await getCategories();
 
     let url = null;
     let nextPath =
@@ -163,6 +180,7 @@ export async function runInstagramSync({ pages = 1 } = {}) {
           price: price ?? 0,
           images,
           inStock: true,
+          category: categoryFromCaption(post.caption, categories),
           active: Boolean(price) && images.length > 0,
           source: "instagram",
           igId: post.id,
@@ -181,6 +199,7 @@ export async function runInstagramSync({ pages = 1 } = {}) {
     result.error =
       String(err.message || err).replace(/access_token=[^&\s]+/g, "access_token=***") + `  [${hint}]`;
   }
+  if (result.error) result.hint = explainInstagramError(result.error);
   await putJSON("meta", "ig-status", result);
   return result;
 }

@@ -9,6 +9,7 @@ import {
   newProductId,
   normalizeProductInput,
 } from "../lib/products.mjs";
+import { getCategories, normalizeCategories, saveCategories } from "../lib/categories.mjs";
 import { putBinary } from "../lib/store.mjs";
 import { runInstagramSync, instagramStatus } from "../lib/instagram.mjs";
 
@@ -126,6 +127,18 @@ export default async (req) => {
       // Soft delete, so an Instagram post you removed is not re-imported next hour.
       await saveProduct({ ...existing, deleted: true, active: false, updatedAt: new Date().toISOString() });
       return json({ ok: true });
+    }
+
+    // ---- categories (the owner can add, rename and delete them) ----
+    if (parts[0] === "categories" && !parts[1] && method === "GET") {
+      return json({ categories: await getCategories() });
+    }
+    if (parts[0] === "categories" && !parts[1] && method === "PUT") {
+      const body = await req.json();
+      const input = normalizeCategories(body.categories);
+      if (input.errors.length) return json({ error: input.errors[0] }, 400);
+      await saveCategories(input.value);
+      return json({ ok: true, categories: input.value });
     }
 
     // ---- photo upload (browser shrinks the photo first) ----

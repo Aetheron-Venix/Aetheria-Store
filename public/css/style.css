@@ -231,7 +231,7 @@ textarea { min-height: 110px; resize: vertical; }
 .photo { position: relative; width: 84px; height: 84px; }
 .photo img { width: 100%; height: 100%; object-fit: cover; border-radius: 10px; }
 .photo button { position: absolute; top: -6px; right: -6px; width: 24px; height: 24px; border-radius: 50%; border: 0; background: var(--danger); color: #fff; cursor: pointer; }
-.notice { padding: .8rem 1rem; border-radius: 12px; background: rgba(77, 224, 255, .08); border: 1px solid rgba(77, 224, 255, .25); margin-bottom: 1rem; }
+.notice { white-space: pre-line; padding: .8rem 1rem; border-radius: 12px; background: rgba(77, 224, 255, .08); border: 1px solid rgba(77, 224, 255, .25); margin-bottom: 1rem; }
 
 @media (max-width: 760px) {
   .hero, .product-grid, .cart-grid, .order-cols { grid-template-columns: 1fr; }

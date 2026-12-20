@@ -6,6 +6,8 @@ Contact: +91 73567 80923
 - Intro pages, shop with search, product pages, cart and checkout, policies
 - Payments: Razorpay (online), cash on delivery, UPI after confirmation
 - Private owner page at `/owner/`: orders with full customer details and addresses, status changes, CSV export, product management, Instagram import
+- Categories (Watches, Dresses, Shoes, RC Cars, Accessories by default): filter tabs in the shop, a category picker on each product, and a Categories button on the owner Products tab to add, rename or remove them
+- Every product has its own shareable page at `/p/<id>`
 - Google Shopping product feed at `/feed.xml`, plus `/sitemap.xml` and `/robots.txt`
 - Instagram posts are imported automatically every hour
 
@@ -57,6 +59,8 @@ Needs a Professional (Business or Creator) Instagram account.
 3. Generate a long-lived access token for the account.
 4. Add to Netlify: `INSTAGRAM_TOKEN`. Redeploy.
 5. `/owner/` > Instagram > Import now.
+
+A hashtag in the caption files the post in a category: `#watches`, `#dresses`, `#shoes`, `#rccars`, `#accessories` (singular such as `#watch` also works, and new categories you add work the same way by their name). No matching hashtag means no category; pick one in Products.
 
 Posts with a price in the caption (`₹1,299`, `Rs 450`, `Price: 799`, `799/-`) go live automatically. Posts without a price are added hidden; set a price in Products and tick "Visible". The token renews itself.
 

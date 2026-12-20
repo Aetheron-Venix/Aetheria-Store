@@ -20,6 +20,7 @@ export function toPublic(p) {
     price: p.price,
     images: p.images || [],
     inStock: Boolean(p.inStock),
+    category: p.category || "",
     createdAt: p.createdAt,
   };
 }
@@ -54,6 +55,11 @@ function cleanImages(list) {
     .slice(0, 8);
 }
 
+// A category is stored as its short slug (see categories.mjs). Empty means none.
+function cleanCategory(value) {
+  return String(value || "").toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 40);
+}
+
 // Validates owner input. `existing` supplies defaults when editing.
 export function normalizeProductInput(input = {}, existing = {}) {
   const errors = [];
@@ -65,7 +71,8 @@ export function normalizeProductInput(input = {}, existing = {}) {
   const images = input.images !== undefined ? cleanImages(input.images) : existing.images || [];
   const inStock = input.inStock !== undefined ? Boolean(input.inStock) : existing.inStock ?? true;
   const active = input.active !== undefined ? Boolean(input.active) : existing.active ?? true;
-  return { errors, value: { title, price, description, images, inStock, active } };
+  const category = input.category !== undefined ? cleanCategory(input.category) : existing.category || "";
+  return { errors, value: { title, price, description, images, inStock, active, category } };
 }
 
 // ---- Instagram caption helpers --------------------------------------------
