@@ -58,6 +58,37 @@ async function apiGetAny(pathAndQuery) {
   throw new Error(problems.join("  |  "));
 }
 
+const MEDIA_FIELDS = "id,caption,media_type,media_url,thumbnail_url,permalink,timestamp";
+const enc = encodeURIComponent;
+
+// A token that starts with "EAA" comes from Facebook Login (for example the Graph API
+// Explorer). It cannot read "/me/media", because "/me" is the Facebook user. We look up
+// the Instagram account that is linked to the user's Facebook Pages and read that instead.
+// Set INSTAGRAM_USER_ID in Netlify to skip the lookup.
+async function facebookInstagramId(token) {
+  const fixed = tidyToken(process.env.INSTAGRAM_USER_ID || "");
+  if (/^\d+$/.test(fixed)) return fixed;
+  const pages = await apiGet(`${HOSTS[1]}/me/accounts?fields=name,instagram_business_account&limit=50&access_token=${enc(token)}`);
+  const hit = (pages?.data || []).find((pg) => pg?.instagram_business_account?.id);
+  if (!hit) throw new Error("no Instagram account is linked to a Facebook Page that this token can see");
+  return hit.instagram_business_account.id;
+}
+
+async function fetchFirstPage(token, path) {
+  try {
+    return await apiGetAny(path);
+  } catch (err) {
+    if (/^IG/.test(token)) throw err;
+    let igId;
+    try {
+      igId = await facebookInstagramId(token);
+    } catch (err2) {
+      throw new Error(`${err.message}  |  Facebook Page route: ${err2.message}`);
+    }
+    return apiGet(`${HOSTS[1]}/${igId}/media?fields=${MEDIA_FIELDS}&limit=25&access_token=${enc(token)}`);
+  }
+}
+
 // Cleans up a pasted token (stray spaces, quotes or line breaks).
 function tidyToken(raw) {
   return String(raw || "").replace(/\s+/g, "").replace(/^["'`]+|["'`]+$/g, "");
@@ -127,6 +158,8 @@ async function imagesForPost(post, token) {
 // Turns Meta's technical error into a plain next step for the owner page.
 export function explainInstagramError(message) {
   const m = String(message || "").toLowerCase();
+  if (m.includes('token starts with "eaa') && (m.includes("facebook page route") || m.includes("nonexisting field") || m.includes("cannot parse access token")))
+    return "This is a Facebook token (it starts with EAA), and it could not find your Instagram account through your Facebook Pages. Easiest fix: in the Meta developer dashboard, open your app > Instagram > API setup with Instagram login > Generate token for your account. That token starts with IGAA. Paste it into INSTAGRAM_TOKEN in Netlify and redeploy. Or keep this token and add INSTAGRAM_USER_ID (your Instagram account's numeric ID) in Netlify, with the token allowed to read your Page and Instagram.";
   if (m.includes("not set")) return "Add INSTAGRAM_TOKEN in Netlify (Site configuration > Environment variables), then redeploy.";
   if (m.includes("cannot parse access token") || m.includes("invalid oauth") || m.includes("invalid access token") || m.includes("session has expired") || m.includes("error validating access token"))
     return "The token is wrong or has expired. Generate a new long-lived token in the Meta developer dashboard, paste it into INSTAGRAM_TOKEN in Netlify, and redeploy.";
@@ -159,10 +192,9 @@ export async function runInstagramSync({ pages = 1 } = {}) {
 
     let url = null;
     let nextPath =
-      `/me/media?fields=id,caption,media_type,media_url,thumbnail_url,permalink,timestamp&limit=25&access_token=` +
-      encodeURIComponent(token);
+      `/me/media?fields=${MEDIA_FIELDS}&limit=25&access_token=` + enc(token);
     for (let page = 0; page < pages && (url || nextPath); page++) {
-      const data = url ? await apiGet(url) : await apiGetAny(nextPath);
+      const data = url ? await apiGet(url) : await fetchFirstPage(token, nextPath);
       nextPath = null;
       for (const post of data?.data || []) {
         const existing = await getProductIncludingDeleted("ig" + post.id);
