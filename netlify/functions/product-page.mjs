@@ -1,5 +1,6 @@
 import { CONFIG } from "../lib/config.mjs";
 import { getProduct } from "../lib/products.mjs";
+import { getCategories } from "../lib/categories.mjs";
 import { esc, siteUrl } from "../lib/util.mjs";
 import { renderPage } from "../lib/layout.mjs";
 
@@ -19,6 +20,7 @@ export default async (req, context) => {
     return new Response(html, { status: 404, headers: { "content-type": "text/html; charset=utf-8" } });
   }
 
+  const category = (await getCategories()).find((c) => c.slug === p.category) || null;
   const base = siteUrl(req);
   const url = `${base}/p/${p.id}`;
   const abs = (u) => (u.startsWith("/") ? base + u : u);
@@ -31,6 +33,7 @@ export default async (req, context) => {
     name: p.title,
     description: desc,
     sku: p.id,
+    ...(category ? { category: category.name } : {}),
     brand: { "@type": "Brand", name: CONFIG.storeName },
     ...(images.length ? { image: images.map(abs) } : {}),
     offers: {
@@ -60,7 +63,7 @@ ${images[0] ? `<meta property="og:image" content="${esc(abs(images[0]))}">` : ""
 
   const body = `
 <main class="page product">
-  <p class="crumbs"><a href="/shop.html">&larr; All products</a></p>
+  <p class="crumbs"><a href="/shop.html">&larr; All products</a>${category ? ` &middot; <a href="/shop.html?cat=${esc(encodeURIComponent(category.slug))}">${esc(category.name)}</a>` : ""}</p>
   <div class="product-grid">
     ${gallery}
     <div class="product-info">

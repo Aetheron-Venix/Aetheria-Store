@@ -4,7 +4,7 @@
   var TOKEN_KEY = "aetheria-owner-token";
   var token = "";
   try { token = sessionStorage.getItem(TOKEN_KEY) || ""; } catch (e) { /* ignore */ }
-  var orders = [], products = [];
+  var orders = [], products = [], categories = [];
 
   function $(s, r) { return (r || document).querySelector(s); }
   function $all(s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); }
@@ -77,8 +77,8 @@
   $("#refresh").addEventListener("click", refresh);
 
   function refresh() {
-    return Promise.all([api("orders"), api("products")]).then(function (r) {
-      orders = r[0].orders || []; products = r[1].products || [];
+    return Promise.all([api("orders"), api("products"), api("categories")]).then(function (r) {
+      orders = r[0].orders || []; products = r[1].products || []; categories = r[2].categories || [];
       drawOrders(); drawProducts();
     }).catch(function (e) { toast(e.message); });
   }
@@ -172,7 +172,7 @@
     if (!products.length) host.appendChild(el("div", { class: "empty", text: "No products yet. Add one, or use the Instagram tab." }));
     products.forEach(function (p) {
       var thumb = p.images && p.images[0] ? el("img", { src: p.images[0], alt: "" }) : el("div", { class: "noimg", text: "\u2014" });
-      var meta = (p.price ? inr(p.price) : "No price") + " \u00B7 " + (p.inStock ? "In stock" : "Sold out") + " \u00B7 " + (p.active ? "Visible" : "Hidden") + (p.source === "instagram" ? " \u00B7 Instagram" : "");
+      var meta = catName(p.category) + (p.category ? " \u00B7 " : "") + (p.price ? inr(p.price) : "No price") + " \u00B7 " + (p.inStock ? "In stock" : "Sold out") + " \u00B7 " + (p.active ? "Visible" : "Hidden") + (p.source === "instagram" ? " \u00B7 Instagram" : "");
       host.appendChild(el("div", { class: "product-row" }, [
         thumb,
         el("div", {}, [el("strong", { text: p.title }), el("br"), el("span", { class: "muted small", text: meta })]),
@@ -181,6 +181,51 @@
     });
   }
   $("#add-product").addEventListener("click", function () { editForm(null); });
+  function catName(slug) {
+    if (!slug) return "";
+    var c = categories.filter(function (x) { return x.slug === slug; })[0];
+    return c ? c.name : "";
+  }
+
+  // ---------- categories (add, rename, delete) ----------
+  $("#edit-categories").addEventListener("click", function () { categoryForm(); });
+  function categoryForm() {
+    var host = $("#category-host"); host.textContent = "";
+    var rows = categories.map(function (c) { return { slug: c.slug, name: c.name }; });
+    var list = el("div", { class: "cat-rows" });
+    var err = el("p", { class: "error", hidden: "" });
+    function draw() {
+      list.textContent = "";
+      rows.forEach(function (r, i) {
+        var input = el("input", { type: "text", maxlength: "40", value: r.name, "aria-label": "Category name" });
+        input.addEventListener("input", function () { r.name = input.value; });
+        list.appendChild(el("div", { class: "product-row", style: "grid-template-columns:1fr auto" }, [
+          input,
+          el("button", { class: "btn danger small", type: "button", text: "Remove", onclick: function () { rows.splice(i, 1); draw(); } })
+        ]));
+      });
+    }
+    draw();
+    var form = el("form", { class: "panel", style: "margin-bottom:1rem" }, [
+      el("h2", { text: "Categories" }),
+      el("p", { class: "muted small", text: "Shown as filter tabs in the shop. Putting a hashtag like #watches or #rccars in an Instagram caption files that post in the matching category. Removing a category leaves its products without a category." }),
+      list, err,
+      el("p", { style: "display:flex;gap:.6rem;flex-wrap:wrap;margin-top:1rem" }, [
+        el("button", { class: "btn ghost small", type: "button", text: "+ Add category", onclick: function () { rows.push({ slug: "", name: "" }); draw(); } }),
+        el("button", { class: "btn small", type: "submit", text: "Save" }),
+        el("button", { class: "btn ghost small", type: "button", text: "Cancel", onclick: function () { host.textContent = ""; } })
+      ])
+    ]);
+    form.addEventListener("submit", function (e) {
+      e.preventDefault(); err.hidden = true;
+      // A renamed category keeps its link name; only new ones get a fresh one.
+      api("categories", { method: "PUT", body: { categories: rows } }).then(function () {
+        host.textContent = ""; toast("Saved"); refresh();
+      }).catch(function (e2) { err.textContent = e2.message; err.hidden = false; });
+    });
+    host.appendChild(form);
+    form.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
 
   function shrink(file) {
     return new Promise(function (resolve, reject) {
@@ -205,6 +250,9 @@
     var stock = el("input", { type: "checkbox" }); stock.checked = p ? p.inStock : true;
     var active = el("input", { type: "checkbox" }); active.checked = p ? p.active : true;
     var photos = el("div", { class: "photos" });
+    var cat = el("select", {}, [el("option", { value: "", text: "No category" })].concat(categories.map(function (c) { return el("option", { value: c.slug, text: c.name }); })));
+    cat.value = p && p.category ? p.category : "";
+    if (cat.value !== (p && p.category ? p.category : "")) cat.value = "";
     var err = el("p", { class: "error", hidden: "" });
 
     function drawPhotos() {
@@ -227,7 +275,7 @@
     var form = el("form", { class: "panel", style: "margin-bottom:1rem" }, [
       el("h2", { text: p ? "Edit product" : "New product" }),
       el("div", { class: "form-grid" }, [
-        field("Title", title), field("Price (\u20B9, whole rupees)", price), field("Description", desc),
+        field("Title", title), field("Price (\u20B9, whole rupees)", price), field("Category", cat), field("Description", desc),
         el("div", { class: "full" }, [el("label", { text: "Photos" }), photos, file]),
         el("div", {}, [el("label", { class: "check" }, [stock, "In stock"])]),
         el("div", {}, [el("label", { class: "check" }, [active, "Visible in the shop"])])
@@ -244,7 +292,7 @@
     ]);
     form.addEventListener("submit", function (e) {
       e.preventDefault(); err.hidden = true;
-      var body = { title: title.value, price: Number(price.value), description: desc.value, images: images, inStock: stock.checked, active: active.checked };
+      var body = { title: title.value, price: Number(price.value), description: desc.value, images: images, category: cat.value, inStock: stock.checked, active: active.checked };
       var req = p ? api("products/" + encodeURIComponent(p.id), { method: "PUT", body: body }) : api("products", { method: "POST", body: body });
       req.then(function () { host.textContent = ""; toast("Saved"); refresh(); }).catch(function (e2) { err.textContent = e2.message; err.hidden = false; });
     });
@@ -260,13 +308,13 @@
       if (!d.last) { box.textContent = "Connected. No import has run yet."; return; }
       box.textContent = d.last.ok
         ? "Last import " + when(d.last.at) + ": " + d.last.imported + " new, " + d.last.skipped + " already in the shop" + (d.last.needsPrice ? ", " + d.last.needsPrice + " need a price (see Products)." : ".")
-        : "Last import " + when(d.last.at) + " failed: " + d.last.error;
+        : "Last import " + when(d.last.at) + " failed: " + d.last.error + (d.last.hint ? "\n\nWhat to do: " + d.last.hint : "");
     }).catch(function (e) { box.textContent = e.message; });
   }
   $("#ig-sync").addEventListener("click", function () {
     var b = $("#ig-sync"); b.disabled = true; b.textContent = "Importing...";
     api("instagram/sync", { method: "POST", body: { pages: 8 } }).then(function (d) {
-      toast(d.ok ? d.imported + " imported" : "Failed: " + d.error); loadIgStatus(); return refresh();
+      toast(d.ok ? d.imported + " imported" : "Failed: " + (d.hint || d.error)); loadIgStatus(); return refresh();
     }).catch(function (e) { toast(e.message); }).then(function () { b.disabled = false; b.textContent = "Import now (reads back up to 200 posts)"; });
   });
 
