@@ -1,5 +1,6 @@
 import { getJSON, putJSON, putBinary } from "./store.mjs";
 import { getCategories, categoryFromCaption } from "./categories.mjs";
+import { CONFIG } from "./config.mjs";
 import {
   allProducts,
   getProductIncludingDeleted,
@@ -45,7 +46,7 @@ async function apiGet(url) {
 
 // Meta has two token styles ("Instagram login" and "Unified login") that live on
 // different addresses. We try the first, then the second, so either token works.
-const HOSTS = [GRAPH, "https://graph.facebook.com/v21.0"];
+const HOSTS = [GRAPH, "https://graph.facebook.com/v26.0"];
 async function apiGetAny(pathAndQuery) {
   const problems = [];
   for (const host of HOSTS) {
@@ -68,10 +69,31 @@ const enc = encodeURIComponent;
 async function facebookInstagramId(token) {
   const fixed = tidyToken(process.env.INSTAGRAM_USER_ID || "");
   if (/^\d+$/.test(fixed)) return fixed;
-  const pages = await apiGet(`${HOSTS[1]}/me/accounts?fields=name,instagram_business_account&limit=50&access_token=${enc(token)}`);
-  const hit = (pages?.data || []).find((pg) => pg?.instagram_business_account?.id);
-  if (!hit) throw new Error("no Instagram account is linked to a Facebook Page that this token can see");
-  return hit.instagram_business_account.id;
+  const handle = String(CONFIG.instagramHandle || "").toLowerCase().replace(/^@/, "");
+  const pick = (rows) => rows.find((r) => r?.username && String(r.username).toLowerCase() === handle) || rows[0];
+
+  // Unified Login tokens: "/me" is a system user, and the Instagram accounts are assigned to it.
+  let assigned = [];
+  let assignedProblem = "";
+  try {
+    const d = await apiGet(`${HOSTS[1]}/me/assigned_instagram_accounts?fields=id,username&limit=50&access_token=${enc(token)}`);
+    assigned = (d?.data || []).filter((r) => r?.id);
+  } catch (err) {
+    assignedProblem = err.message;
+  }
+  if (assigned.length) return pick(assigned).id;
+
+  // Facebook Login tokens: the Instagram account hangs off one of the user's Pages.
+  try {
+    const pages = await apiGet(`${HOSTS[1]}/me/accounts?fields=name,instagram_business_account{id,username}&limit=50&access_token=${enc(token)}`);
+    const linked = (pages?.data || []).map((pg) => pg?.instagram_business_account).filter((a) => a?.id);
+    if (linked.length) return pick(linked).id;
+  } catch {
+    /* fall through to the error below */
+  }
+  throw new Error(
+    "no Instagram account is assigned to this token or linked to a Facebook Page it can see" + (assignedProblem ? ` (${assignedProblem})` : "")
+  );
 }
 
 async function fetchFirstPage(token, path) {
@@ -159,7 +181,7 @@ async function imagesForPost(post, token) {
 export function explainInstagramError(message) {
   const m = String(message || "").toLowerCase();
   if (m.includes('token starts with "eaa') && (m.includes("facebook page route") || m.includes("nonexisting field") || m.includes("cannot parse access token")))
-    return "This is a Facebook token (it starts with EAA), and it could not find your Instagram account through your Facebook Pages. Easiest fix: in the Meta developer dashboard, open your app > Instagram > API setup with Instagram login > Generate token for your account. That token starts with IGAA. Paste it into INSTAGRAM_TOKEN in Netlify and redeploy. Or keep this token and add INSTAGRAM_USER_ID (your Instagram account's numeric ID) in Netlify, with the token allowed to read your Page and Instagram.";
+    return "The token works, but no Instagram account is attached to it. In the Meta developer dashboard open your app > Instagram > API setup with Unified login, add your Instagram account as an Instagram Tester (accept the invite in Instagram on the web), then Generate token and paste it into INSTAGRAM_TOKEN in Netlify and redeploy. If it still fails, add INSTAGRAM_USER_ID (your Instagram account's numeric ID) in Netlify.";
   if (m.includes("not set")) return "Add INSTAGRAM_TOKEN in Netlify (Site configuration > Environment variables), then redeploy.";
   if (m.includes("cannot parse access token") || m.includes("invalid oauth") || m.includes("invalid access token") || m.includes("session has expired") || m.includes("error validating access token"))
     return "The token is wrong or has expired. Generate a new long-lived token in the Meta developer dashboard, paste it into INSTAGRAM_TOKEN in Netlify, and redeploy.";
