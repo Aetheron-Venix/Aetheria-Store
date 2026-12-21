@@ -314,7 +314,7 @@
   $("#ig-sync").addEventListener("click", function () {
     var b = $("#ig-sync"); b.disabled = true; b.textContent = "Importing...";
     api("instagram/sync", { method: "POST", body: { pages: 8 } }).then(function (d) {
-      toast(d.ok ? d.imported + " imported" : "Failed: " + (d.hint || d.error) + (d.detail ? "\n\nDetails: " + d.detail : "")); loadIgStatus(); return refresh();
+      toast(d.ok ? d.imported + " imported" + (d.partial ? ". There are more posts. Tap Import now again to continue." : "") : "Failed: " + (d.hint || d.error) + (d.detail ? "\n\nDetails: " + d.detail : "")); loadIgStatus(); return refresh();
     }).catch(function (e) { toast(e.message); }).then(function () { b.disabled = false; b.textContent = "Import now (reads back up to 200 posts)"; });
   });
 

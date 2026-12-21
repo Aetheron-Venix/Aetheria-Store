@@ -210,6 +210,8 @@ export async function instagramStatus() {
 export async function runInstagramSync({ pages = 1 } = {}) {
   const result = { ok: false, at: new Date().toISOString(), imported: 0, skipped: 0, needsPrice: 0, error: null };
   let hint = "no token";
+  const startedAt = Date.now();
+  const outOfTime = () => Date.now() - startedAt > 18000; // Netlify stops functions at about 30 s
   try {
     let token = await currentToken();
     hint = tokenHint(token);
@@ -220,10 +222,14 @@ export async function runInstagramSync({ pages = 1 } = {}) {
     let url = null;
     let nextPath =
       `/me/media?fields=${MEDIA_FIELDS}&limit=25&access_token=` + enc(token);
-    for (let page = 0; page < pages && (url || nextPath); page++) {
+    for (let page = 0; page < pages && (url || nextPath) && !result.partial; page++) {
       const data = url ? await apiGet(url) : await fetchFirstPage(token, nextPath);
       nextPath = null;
       for (const post of data?.data || []) {
+        if (outOfTime()) {
+          result.partial = true;
+          break;
+        }
         const existing = await getProductIncludingDeleted("ig" + post.id);
         if (existing) {
           result.skipped++;
