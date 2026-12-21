@@ -84,15 +84,20 @@ async function facebookInstagramId(token) {
   if (assigned.length) return pick(assigned).id;
 
   // Facebook Login tokens: the Instagram account hangs off one of the user's Pages.
+  let pagesSeen = 0;
+  let pagesProblem = "";
   try {
     const pages = await apiGet(`${HOSTS[1]}/me/accounts?fields=name,instagram_business_account{id,username}&limit=50&access_token=${enc(token)}`);
+    pagesSeen = (pages?.data || []).length;
     const linked = (pages?.data || []).map((pg) => pg?.instagram_business_account).filter((a) => a?.id);
     if (linked.length) return pick(linked).id;
-  } catch {
-    /* fall through to the error below */
+  } catch (err) {
+    pagesProblem = err.message;
   }
+  const short = (t) => String(t).replace(/\s+/g, " ").slice(0, 90);
   throw new Error(
-    "no Instagram account is assigned to this token or linked to a Facebook Page it can see" + (assignedProblem ? ` (${assignedProblem})` : "")
+    "no Instagram account is assigned to this token or linked to a Facebook Page it can see" +
+      ` (assigned accounts: ${assignedProblem ? "error " + short(assignedProblem) : "0 found"}; Facebook Pages: ${pagesProblem ? "error " + short(pagesProblem) : pagesSeen + " visible, none with Instagram"})`
   );
 }
 
@@ -253,7 +258,11 @@ export async function runInstagramSync({ pages = 1 } = {}) {
     result.error =
       String(err.message || err).replace(/access_token=[^&\s]+/g, "access_token=***") + `  [${hint}]`;
   }
-  if (result.error) result.hint = explainInstagramError(result.error);
+  if (result.error) {
+    result.hint = explainInstagramError(result.error);
+    // Short technical tail (what each lookup returned, and the token's first 4 letters and length).
+    result.detail = String(result.error).split("|").slice(-1)[0].replace(/\s+/g, " ").trim().slice(-330);
+  }
   await putJSON("meta", "ig-status", result);
   return result;
 }

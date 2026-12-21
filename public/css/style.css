@@ -199,7 +199,7 @@ textarea { min-height: 110px; resize: vertical; }
 .prose li { margin-bottom: .4rem; }
 
 /* toast */
-.toast { position: fixed; left: 50%; bottom: 1.5rem; transform: translate(-50%, 20px); opacity: 0; pointer-events: none; background: #1c1b30; color: var(--ink); border: 1px solid var(--accent); padding: .7rem 1.2rem; border-radius: 999px; transition: .25s; z-index: 50; }
+.toast { white-space: pre-line; max-width: 92vw; border-radius: 1.2rem !important; position: fixed; left: 50%; bottom: 1.5rem; transform: translate(-50%, 20px); opacity: 0; pointer-events: none; background: #1c1b30; color: var(--ink); border: 1px solid var(--accent); padding: .7rem 1.2rem; border-radius: 999px; transition: .25s; z-index: 50; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 
 /* ---------- owner page ---------- */

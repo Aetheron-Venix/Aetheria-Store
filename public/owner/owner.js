@@ -26,7 +26,7 @@
   }
   function toast(msg) {
     var t = $("#toast"); t.textContent = msg; t.classList.add("show");
-    clearTimeout(toast._t); toast._t = setTimeout(function () { t.classList.remove("show"); }, 2400);
+    clearTimeout(toast._t); toast._t = setTimeout(function () { t.classList.remove("show"); }, Math.max(2400, String(msg).length * 70));
   }
 
   function api(path, opts) {
@@ -314,7 +314,7 @@
   $("#ig-sync").addEventListener("click", function () {
     var b = $("#ig-sync"); b.disabled = true; b.textContent = "Importing...";
     api("instagram/sync", { method: "POST", body: { pages: 8 } }).then(function (d) {
-      toast(d.ok ? d.imported + " imported" : "Failed: " + (d.hint || d.error)); loadIgStatus(); return refresh();
+      toast(d.ok ? d.imported + " imported" : "Failed: " + (d.hint || d.error) + (d.detail ? "\n\nDetails: " + d.detail : "")); loadIgStatus(); return refresh();
     }).catch(function (e) { toast(e.message); }).then(function () { b.disabled = false; b.textContent = "Import now (reads back up to 200 posts)"; });
   });
 
