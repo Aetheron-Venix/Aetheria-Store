@@ -9,7 +9,6 @@ import {
   parsePriceFromCaption,
   titleFromCaption,
   descriptionFromCaption,
-  withMarkup,
 } from "./products.mjs";
 
 // Imports posts from the Instagram account into the store as products.
@@ -243,8 +242,7 @@ export async function runInstagramSync({ pages = 1 } = {}) {
           id: "ig" + post.id,
           title: titleFromCaption(post.caption),
           description: descriptionFromCaption(post.caption),
-          price: price ? withMarkup(price) : 0,
-          basePrice: price ?? 0, // the price written in the caption, before the markup
+          price: price ?? 0,
           images,
           inStock: true,
           category: categoryFromCaption(post.caption, categories),
