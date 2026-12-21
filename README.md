@@ -13,7 +13,7 @@ Contact: +91 73567 80923
 
 There is no build step. The pages are plain HTML in `public/`, and the backend is in `netlify/functions/`.
 
-## Folder layout (keep it exactly like this)
+# Folder layout (keep it exactly like this)
 
 ```
 netlify.toml
