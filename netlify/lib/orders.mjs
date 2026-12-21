@@ -76,14 +76,24 @@ export async function buildItems(rawItems) {
     const id = String(it?.id ?? "");
     const qty = Math.floor(Number(it?.qty));
     if (!/^[A-Za-z0-9_-]{1,40}$/.test(id) || !(qty >= 1)) throw new UserError("Your cart has an invalid item. Please refresh and try again.");
-    merged.set(id, Math.min((merged.get(id) || 0) + qty, CONFIG.maxQtyPerItem));
+    const opts = it?.opts && typeof it.opts === "object" && !Array.isArray(it.opts) ? it.opts : {};
+    const key = id + "|" + JSON.stringify(Object.keys(opts).sort().map((k) => [k, String(opts[k])]));
+    const prev = merged.get(key);
+    merged.set(key, { id, opts, qty: Math.min((prev?.qty || 0) + qty, CONFIG.maxQtyPerItem) });
   }
   const items = [];
-  for (const [id, qty] of merged) {
+  for (const { id, opts, qty } of merged.values()) {
     const p = await getProduct(id);
     if (!p || !p.active) throw new UserError("One of the items is no longer available. Please refresh your cart.");
     if (!p.inStock) throw new UserError(`"${p.title}" is sold out. Please remove it from your cart.`);
-    items.push({ id: p.id, title: p.title, price: p.price, qty, image: p.images?.[0] || "" });
+    // Every choice the product offers must be picked, and only from the offered values.
+    const chosen = {};
+    for (const g of p.options || []) {
+      const v = String(opts[g.name] ?? "");
+      if (!g.values.includes(v)) throw new UserError(`Please choose a ${g.name} for "${p.title}".`);
+      chosen[g.name] = v;
+    }
+    items.push({ id: p.id, title: p.title, price: p.price, qty, image: p.images?.[0] || "", options: chosen });
   }
   return items;
 }

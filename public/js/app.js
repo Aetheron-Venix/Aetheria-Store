@@ -45,11 +45,17 @@
     var n = cartCount();
     $all("[data-cart-count]").forEach(function (e) { e.textContent = n; e.classList.toggle("zero", n === 0); });
   }
-  function addToCart(id) {
+  // A cart line is a product plus the choices made (for example Size: M).
+  function lineKey(i) {
+    var o = i.opts || {};
+    return i.id + "|" + Object.keys(o).sort().map(function (k) { return k + "=" + o[k]; }).join(";");
+  }
+  function addToCart(id, opts) {
     var max = (cfg && cfg.maxQtyPerItem) || 10;
     var items = readCart();
-    var found = items.filter(function (i) { return i.id === id; })[0];
-    if (found) found.qty = Math.min(found.qty + 1, max); else items.push({ id: id, qty: 1 });
+    var line = { id: id, qty: 1, opts: opts || {} };
+    var found = items.filter(function (i) { return lineKey(i) === lineKey(line); })[0];
+    if (found) found.qty = Math.min(found.qty + 1, max); else items.push(line);
     writeCart(items);
     toast("Added to cart");
   }
@@ -95,7 +101,9 @@
     var body = el("div", { class: "card-body" }, [
       el("h3", {}, [el("a", { href: href, text: p.title })]),
       el("p", { class: "price", text: inr(p.price) }),
-      p.inStock
+      p.inStock && p.options && p.options.length
+        ? el("a", { class: "btn small", href: href, text: "Choose " + p.options.map(function (g) { return g.name.toLowerCase(); }).join(" & ") })
+        : p.inStock
         ? el("button", { class: "btn small", type: "button", text: "Add to cart", onclick: function () { addToCart(p.id); } })
         : el("span", { class: "muted small", text: "Currently unavailable" })
     ]);
@@ -188,7 +196,16 @@
   // ---------- product page (server-built page, this adds the buttons) ----------
   function initProductPage() {
     $all("[data-add]").forEach(function (b) {
-      b.addEventListener("click", function () { addToCart(b.getAttribute("data-add")); });
+      b.addEventListener("click", function () {
+        var opts = {}, missing = null;
+        $all(".opt").forEach(function (g) {
+          var picked = g.querySelector("input:checked");
+          g.classList.toggle("missing", !picked);
+          if (picked) opts[g.getAttribute("data-opt")] = picked.value; else if (!missing) missing = g;
+        });
+        if (missing) { toast("Please choose a " + missing.getAttribute("data-opt")); missing.scrollIntoView({ behavior: "smooth", block: "center" }); return; }
+        addToCart(b.getAttribute("data-add"), opts);
+      });
     });
     var main = $("#main-photo");
     $all("[data-thumb]").forEach(function (t) {
@@ -229,12 +246,13 @@
         var img = p.images && p.images[0] ? el("img", { src: p.images[0], alt: "", loading: "lazy" }) : el("div", { class: "noimg" });
         var info = el("div", {}, [
           el("a", { class: "title", href: "/p/" + encodeURIComponent(p.id), text: p.title }),
+          optText(it) ? el("div", { class: "opts-line", text: optText(it) }) : null,
           p.inStock ? null : el("div", { class: "error small", text: "Sold out. Please remove it." }),
           el("div", { class: "qty" }, [
-            el("button", { type: "button", "aria-label": "Fewer", text: "\u2212", onclick: function () { change(p.id, -1); } }),
+            el("button", { type: "button", "aria-label": "Fewer", text: "\u2212", onclick: function () { change(lineKey(it), -1); } }),
             el("span", { text: String(it.qty) }),
-            el("button", { type: "button", "aria-label": "More", text: "+", onclick: function () { change(p.id, 1); } }),
-            el("button", { type: "button", class: "linkbtn", text: "Remove", onclick: function () { remove(p.id); } })
+            el("button", { type: "button", "aria-label": "More", text: "+", onclick: function () { change(lineKey(it), 1); } }),
+            el("button", { type: "button", class: "linkbtn", text: "Remove", onclick: function () { remove(lineKey(it)); } })
           ])
         ]);
         linesEl.appendChild(el("div", { class: "line" }, [img, info, el("strong", { text: inr(p.price * it.qty) })]));
@@ -249,12 +267,16 @@
       btn.disabled = blocked;
     }
 
-    function change(id, d) {
+    function optText(it) {
+      var o = it.opts || {};
+      return Object.keys(o).map(function (k) { return k + ": " + o[k]; }).join(" \u00B7 ");
+    }
+    function change(key, d) {
       var max = cfg.maxQtyPerItem || 10;
-      var items = readCart().map(function (i) { return i.id === id ? { id: i.id, qty: Math.min(Math.max(i.qty + d, 1), max) } : i; });
+      var items = readCart().map(function (i) { return lineKey(i) === key ? { id: i.id, qty: Math.min(Math.max(i.qty + d, 1), max), opts: i.opts || {} } : i; });
       writeCart(items); draw();
     }
-    function remove(id) { writeCart(readCart().filter(function (i) { return i.id !== id; })); draw(); }
+    function remove(key) { writeCart(readCart().filter(function (i) { return lineKey(i) !== key; })); draw(); }
 
     function drawMethods() {
       var host = $("#methods");

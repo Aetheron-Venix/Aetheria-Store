@@ -21,6 +21,8 @@ export function toPublic(p) {
     images: p.images || [],
     inStock: Boolean(p.inStock),
     category: p.category || "",
+    options: p.options || [],
+    details: p.details || [],
     createdAt: p.createdAt,
   };
 }
@@ -60,6 +62,32 @@ function cleanCategory(value) {
   return String(value || "").toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 40);
 }
 
+// Choices the customer picks, e.g. Size: S, M, L. Up to 4 groups of 12 values.
+export function cleanOptions(list) {
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  for (const g of list) {
+    const name = clean(g?.name, 30);
+    const seen = new Set();
+    const values = (Array.isArray(g?.values) ? g.values : [])
+      .map((v) => clean(v, 30))
+      .filter((v) => v && !seen.has(v.toLowerCase()) && seen.add(v.toLowerCase()))
+      .slice(0, 12);
+    if (name && values.length && !out.some((o) => o.name.toLowerCase() === name.toLowerCase())) out.push({ name, values });
+    if (out.length >= 4) break;
+  }
+  return out;
+}
+
+// Facts shown on the product page, e.g. Movement: Automatic.
+export function cleanDetails(list) {
+  if (!Array.isArray(list)) return [];
+  return list
+    .map((d) => ({ name: clean(d?.name, 30), value: clean(d?.value, 120) }))
+    .filter((d) => d.name && d.value)
+    .slice(0, 12);
+}
+
 // Validates owner input. `existing` supplies defaults when editing.
 export function normalizeProductInput(input = {}, existing = {}) {
   const errors = [];
@@ -72,7 +100,9 @@ export function normalizeProductInput(input = {}, existing = {}) {
   const inStock = input.inStock !== undefined ? Boolean(input.inStock) : existing.inStock ?? true;
   const active = input.active !== undefined ? Boolean(input.active) : existing.active ?? true;
   const category = input.category !== undefined ? cleanCategory(input.category) : existing.category || "";
-  return { errors, value: { title, price, description, images, inStock, active, category } };
+  const options = input.options !== undefined ? cleanOptions(input.options) : existing.options || [];
+  const details = input.details !== undefined ? cleanDetails(input.details) : existing.details || [];
+  return { errors, value: { title, price, description, images, inStock, active, category, options, details } };
 }
 
 // ---- Instagram caption helpers --------------------------------------------

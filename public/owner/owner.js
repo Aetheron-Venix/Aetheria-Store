@@ -112,7 +112,7 @@
     shown.forEach(function (o) {
       var c = o.customer;
       var addr = [c.line1, c.line2, c.city + ", " + c.state + " " + c.pincode].filter(Boolean).join("\n");
-      var items = el("ul", {}, o.items.map(function (i) { return el("li", { text: i.qty + " \u00D7 " + i.title + " \u2014 " + inr(i.price * i.qty) }); }));
+      var items = el("ul", {}, o.items.map(function (i) { return el("li", { text: i.qty + " \u00D7 " + i.title + (i.options && Object.keys(i.options).length ? " (" + Object.keys(i.options).map(function (k) { return k + ": " + i.options[k]; }).join(", ") + ")" : "") + " \u2014 " + inr(i.price * i.qty) }); }));
       var card = el("div", { class: "order" + (o.status === "new" ? " is-new" : "") }, [
         el("div", { class: "order-head" }, [
           el("div", {}, [el("span", { class: "oid", text: o.id }), el("span", { class: "pill " + o.paymentStatus, text: o.paymentStatus })]),
@@ -253,6 +253,29 @@
     var cat = el("select", {}, [el("option", { value: "", text: "No category" })].concat(categories.map(function (c) { return el("option", { value: c.slug, text: c.name }); })));
     cat.value = p && p.category ? p.category : "";
     if (cat.value !== (p && p.category ? p.category : "")) cat.value = "";
+    // Choices the customer picks, and facts shown on the page. One per line.
+    var PRESETS = {
+      shoes: { options: "Size: UK 6, UK 7, UK 8, UK 9, UK 10, UK 11", details: "Material: \nColour: \nFor: Men" },
+      dresses: { options: "Size: S, M, L, XL, XXL", details: "Fabric: \nColour: \nFit: Regular" },
+      watches: { options: "Strap colour: Black, Brown, Silver", details: "Movement: \nCase size: \nStrap: \nDial colour: \nWater resistance: \nBox included: Yes" },
+      "rc-cars": { options: "Colour: Red, Blue, Black", details: "Scale: 1:16\nBattery: \nRun time: \nRange: \nSpeed: \nAge: 8+" },
+      accessories: { options: "", details: "Type: \nMaterial: \nColour: " }
+    };
+    function toLines(list, a, b) { return (list || []).map(function (g) { return g[a] + ": " + (Array.isArray(g[b]) ? g[b].join(", ") : g[b]); }).join("\n"); }
+    var opts = el("textarea", { rows: "3", maxlength: "900", placeholder: "Size: S, M, L, XL" }); opts.value = p ? toLines(p.options, "name", "values") : "";
+    var det = el("textarea", { rows: "4", maxlength: "1500", placeholder: "Fabric: Cotton\nFit: Regular" }); det.value = p ? toLines(p.details, "name", "value") : "";
+    var fill = el("button", { class: "btn ghost small", type: "button", text: "Fill the usual ones for this category", onclick: function () {
+      var pr = PRESETS[cat.value];
+      if (!pr) { toast("Pick a category first"); return; }
+      opts.value = pr.options; det.value = pr.details;
+    } });
+    function parseLines(text, split) {
+      return String(text || "").split(/\r?\n/).map(function (l) {
+        var i = l.indexOf(":"); if (i < 1) return null;
+        var name = l.slice(0, i).trim(), rest = l.slice(i + 1).trim();
+        return name && rest ? split(name, rest) : null;
+      }).filter(Boolean);
+    }
     var err = el("p", { class: "error", hidden: "" });
 
     function drawPhotos() {
@@ -276,6 +299,9 @@
       el("h2", { text: p ? "Edit product" : "New product" }),
       el("div", { class: "form-grid" }, [
         field("Title", title), field("Price (\u20B9, whole rupees)", price), field("Category", cat), field("Description", desc),
+        field("Choices for the customer (one per line, like Size: S, M, L)", opts),
+        field("Details to show (one per line, like Fabric: Cotton)", det),
+        el("div", { class: "full" }, [fill]),
         el("div", { class: "full" }, [el("label", { text: "Photos" }), photos, file]),
         el("div", {}, [el("label", { class: "check" }, [stock, "In stock"])]),
         el("div", {}, [el("label", { class: "check" }, [active, "Visible in the shop"])])
@@ -292,7 +318,9 @@
     ]);
     form.addEventListener("submit", function (e) {
       e.preventDefault(); err.hidden = true;
-      var body = { title: title.value, price: Number(price.value), description: desc.value, images: images, category: cat.value, inStock: stock.checked, active: active.checked };
+      var body = { title: title.value, price: Number(price.value), description: desc.value, images: images, category: cat.value, inStock: stock.checked, active: active.checked,
+        options: parseLines(opts.value, function (n, r) { return { name: n, values: r.split(",").map(function (v) { return v.trim(); }).filter(Boolean) }; }),
+        details: parseLines(det.value, function (n, r) { return { name: n, value: r }; }) };
       var req = p ? api("products/" + encodeURIComponent(p.id), { method: "PUT", body: body }) : api("products", { method: "POST", body: body });
       req.then(function () { host.textContent = ""; toast("Saved"); refresh(); }).catch(function (e2) { err.textContent = e2.message; err.hidden = false; });
     });
