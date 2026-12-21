@@ -79,3 +79,5 @@ Posts with a price in the caption (`₹1,299`, `Rs 450`, `Price: 799`, `799/-`) 
 - Online orders that were started but not paid stay in the list as "pending". Ignore or cancel them.
 - Orders and products are stored in Netlify Blobs (built in, no setup).
 - Changing `ADMIN_PASSWORD` logs the owner out everywhere.
+
+<!-- Redeployed on the aetheria-studio-shop project with its environment variables -->
