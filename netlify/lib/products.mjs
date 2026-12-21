@@ -105,6 +105,26 @@ export function normalizeProductInput(input = {}, existing = {}) {
   return { errors, value: { title, price, description, images, inStock, active, category, options, details } };
 }
 
+// ---- Price markup ------------------------------------------------------------
+// Added on top of the price found in a caption (Instagram now, Telegram later).
+// Up to 300: +60. 301 to 2000: +200. Above 2000: +250.
+export const PRICE_MARKUPS = [
+  { upTo: 300, add: 60 },
+  { upTo: 2000, add: 200 },
+  { upTo: Infinity, add: 250 },
+];
+
+export function markupFor(price) {
+  const n = Math.round(Number(price));
+  if (!Number.isFinite(n) || n < 1) return 0;
+  return PRICE_MARKUPS.find((r) => n <= r.upTo).add;
+}
+
+export function withMarkup(price) {
+  const n = Math.round(Number(price));
+  return Number.isFinite(n) && n >= 1 ? n + markupFor(n) : n;
+}
+
 // ---- Instagram caption helpers --------------------------------------------
 
 const MONEY_WORD = String.raw`(?:₹|rs\.?|inr)`;
