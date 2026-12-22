@@ -1,6 +1,7 @@
 import { CONFIG } from "../lib/config.mjs";
 import { json, clean } from "../lib/util.mjs";
 import { putJSON } from "../lib/store.mjs";
+import { notifyOwner, orderAlertText } from "../lib/telegram.mjs";
 import {
   buildItems,
   validateCustomer,
@@ -83,6 +84,7 @@ export default async (req) => {
     }
 
     await saveOrder(order);
+    await notifyOwner(orderAlertText(order));
     return json({
       ok: true,
       orderId: id,

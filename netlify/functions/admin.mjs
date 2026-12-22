@@ -11,7 +11,10 @@ import {
 } from "../lib/products.mjs";
 import { getCategories, normalizeCategories, saveCategories } from "../lib/categories.mjs";
 import { putBinary } from "../lib/store.mjs";
-import { runInstagramSync, instagramStatus } from "../lib/instagram.mjs";
+import { runInstagramSync, instagramStatus, publishImageToInstagram } from "../lib/instagram.mjs";
+import { getJSON } from "../lib/store.mjs";
+import { tgApi, botToken, allowedChannels, instagramCaption, recomputeActive } from "../lib/telegram.mjs";
+import { siteUrl } from "../lib/util.mjs";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -166,6 +169,74 @@ export default async (req) => {
       }
       const pages = Math.min(Math.max(Number(body.pages) || 4, 1), 8);
       return json(await runInstagramSync({ pages }));
+    }
+
+    // ---- Telegram: connect, and the approval queue for Instagram ----
+    if (parts[0] === "telegram" && parts[1] === "status" && method === "GET") {
+      return json({
+        tokenSet: Boolean(botToken()),
+        secretSet: Boolean(process.env.TELEGRAM_WEBHOOK_SECRET),
+        channels: allowedChannels(),
+        unknownChat: await getJSON("meta", "tg-unknown-chat"),
+        lastUpdate: await getJSON("meta", "tg-last-update"),
+      });
+    }
+    if (parts[0] === "telegram" && parts[1] === "setup" && method === "POST") {
+      if (!process.env.TELEGRAM_WEBHOOK_SECRET) return json({ error: "Add TELEGRAM_WEBHOOK_SECRET in Netlify first (any long random text), then redeploy." }, 400);
+      await tgApi("setWebhook", {
+        url: siteUrl(req) + "/api/telegram",
+        secret_token: process.env.TELEGRAM_WEBHOOK_SECRET,
+        allowed_updates: ["channel_post", "message"],
+      });
+      return json({ ok: true });
+    }
+    if (parts[0] === "telegram" && parts[1] === "queue" && !parts[2] && method === "GET") {
+      const base = siteUrl(req);
+      const rows = (await allProducts()).filter((p) => p.source === "telegram" && p.igStatus !== "rejected");
+      return json({ items: rows.map((p) => ({ ...p, igCaption: instagramCaption(p, base) })) });
+    }
+    if (parts[0] === "telegram" && parts[1] === "queue" && parts[2] && method === "POST") {
+      const p = await getProductIncludingDeleted(parts[2]);
+      if (!p || p.deleted || p.source !== "telegram") return json({ error: "Item not found." }, 404);
+      const body = await req.json().catch(() => ({}));
+      const now = new Date().toISOString();
+      if (body.action === "reject") {
+        const next = { ...p, igStatus: "rejected", updatedAt: now };
+        next.active = recomputeActive(next);
+        await saveProduct(next);
+        return json({ ok: true });
+      }
+      if (p.blocked) return json({ error: "This post uses replica or quality-grade wording, so it cannot be posted from the queue." }, 400);
+      const confirmed = Boolean(body.rights) || p.rightsConfirmed;
+      if (p.brandFound && !confirmed) return json({ error: "A brand name was found. Tick \"I have the rights to sell and post this\" first." }, 400);
+      let next = { ...p, rightsConfirmed: confirmed, updatedAt: now };
+      next.active = recomputeActive(next);
+      if (body.action === "draft") {
+        next.igStatus = "ready";
+        await saveProduct(next);
+        return json({ ok: true, status: "ready" });
+      }
+      if (body.action !== "approve") return json({ error: "Unknown action." }, 400);
+      if (p.kind === "video" || !(p.images || []).length) {
+        next.igStatus = "ready";
+        await saveProduct(next);
+        return json({ error: "Videos and reels cannot be posted from here yet. The caption is ready to copy; upload the reel in the Instagram app.", status: "ready" }, 400);
+      }
+      const base = siteUrl(req);
+      const first = p.images[0];
+      const imageUrl = first.startsWith("/") ? base + first : first;
+      try {
+        const out = await publishImageToInstagram({ imageUrl, caption: instagramCaption(p, base) });
+        next.igStatus = "posted";
+        next.igMediaId = out.id;
+        await saveProduct(next);
+        return json({ ok: true, status: "posted" });
+      } catch (err) {
+        next.igStatus = "failed";
+        next.igError = String(err.message || err).slice(0, 300);
+        await saveProduct(next);
+        return json({ error: "Instagram refused the post: " + next.igError + " (it needs the instagram_content_publish permission on your token). The caption is saved so you can post it by hand.", status: "failed" }, 400);
+      }
     }
 
     return json({ error: "Not found." }, 404);

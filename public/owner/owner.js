@@ -70,8 +70,9 @@
   $all(".tab").forEach(function (t) {
     t.addEventListener("click", function () {
       $all(".tab").forEach(function (o) { o.classList.toggle("on", o === t); });
-      ["orders", "products", "instagram"].forEach(function (n) { $("#tab-" + n).hidden = n !== t.getAttribute("data-tab"); });
+      ["orders", "products", "instagram", "telegram"].forEach(function (n) { $("#tab-" + n).hidden = n !== t.getAttribute("data-tab"); });
       if (t.getAttribute("data-tab") === "instagram") loadIgStatus();
+      if (t.getAttribute("data-tab") === "telegram") loadTelegram();
     });
   });
   $("#refresh").addEventListener("click", refresh);
@@ -345,6 +346,56 @@
       toast(d.ok ? d.imported + " imported" + (d.partial ? ". There are more posts. Tap Import now again to continue." : "") : "Failed: " + (d.hint || d.error) + (d.detail ? "\n\nDetails: " + d.detail : "")); loadIgStatus(); return refresh();
     }).catch(function (e) { toast(e.message); }).then(function () { b.disabled = false; b.textContent = "Import now (reads back up to 200 posts)"; });
   });
+
+  // ---------- Telegram ----------
+  function loadTelegram() {
+    var box = $("#tg-status");
+    api("telegram/status").then(function (d) {
+      var lines = [];
+      lines.push(d.tokenSet ? "Bot token: set." : "Bot token: missing (add TELEGRAM_BOT_TOKEN in Netlify).");
+      lines.push(d.secretSet ? "Webhook secret: set." : "Webhook secret: missing (add TELEGRAM_WEBHOOK_SECRET in Netlify, any long random text).");
+      lines.push(d.channels.length ? "Channels allowed: " + d.channels.join(", ") : "No channels allowed yet. Add TELEGRAM_CHANNEL_IDS in Netlify.");
+      if (d.unknownChat) lines.push("A post came from a channel that is not allowed: " + (d.unknownChat.title || "") + " (id " + d.unknownChat.id + "). Add that id to TELEGRAM_CHANNEL_IDS only if you own the channel or have permission to use its posts.");
+      if (d.lastUpdate) lines.push("Last import: " + when(d.lastUpdate.at));
+      box.textContent = lines.join("\n");
+    }).catch(function (e) { box.textContent = e.message; });
+    loadQueue();
+  }
+  $("#tg-connect").addEventListener("click", function () {
+    api("telegram/setup", { method: "POST" }).then(function () { toast("Telegram connected"); loadTelegram(); }).catch(function (e) { toast(e.message); });
+  });
+  function loadQueue() {
+    var host = $("#tg-queue"); host.textContent = "";
+    api("telegram/queue").then(function (d) {
+      var items = d.items || [];
+      if (!items.length) { host.appendChild(el("p", { class: "muted", text: "Nothing imported from Telegram yet." })); return; }
+      items.forEach(function (p) {
+        var rights = el("input", { type: "checkbox" }); rights.checked = Boolean(p.rightsConfirmed);
+        var cap = el("textarea", { rows: "4", readonly: "readonly" }); cap.value = p.igCaption;
+        var state = { pending: "Waiting for you", ready: "Draft ready", posted: "Posted to Instagram", failed: "Instagram refused it", blocked: "Held back" }[p.igStatus] || p.igStatus;
+        var note = p.blocked ? "Replica or quality-grade wording found. This cannot be posted from the queue." : (p.brandFound ? "A brand name was found. Confirm below that you have the rights." : "");
+        function act(action) {
+          api("telegram/queue/" + encodeURIComponent(p.id), { method: "POST", body: { action: action, rights: rights.checked } })
+            .then(function () { toast(action === "approve" ? "Posted" : "Done"); loadQueue(); refresh(); })
+            .catch(function (e) { toast(e.message); loadQueue(); });
+        }
+        var kids = [
+          el("strong", { text: p.title }),
+          el("div", { class: "muted small", text: (p.rawPrice ? "Post price " + inr(p.rawPrice) + " \u2192 website " + inr(p.price) : "No price in the post") + " \u00B7 " + state + (p.kind === "video" ? " \u00B7 Video" : "") }),
+        ];
+        if (p.images && p.images[0]) kids.push(el("img", { src: p.images[0], alt: "", style: "max-width:120px;border-radius:8px;margin:.5rem 0" }));
+        if (note) kids.push(el("p", { class: "notice", text: note }));
+        kids.push(cap);
+        if (p.brandFound && !p.blocked) kids.push(el("label", {}, [rights, " I have the rights to sell and post this"]));
+        if (!p.blocked) {
+          kids.push(el("button", { class: "btn small", type: "button", text: "Approve and post", onclick: function () { act("approve"); } }));
+          kids.push(el("button", { class: "btn ghost small", type: "button", text: "Save as draft", onclick: function () { act("draft"); } }));
+        }
+        kids.push(el("button", { class: "btn ghost small", type: "button", text: "Reject", onclick: function () { act("reject"); } }));
+        host.appendChild(el("div", { class: "panel" }, kids));
+      });
+    }).catch(function (e) { host.textContent = e.message; });
+  }
 
   // ---------- start ----------
   if (token) showApp(); else showLogin();

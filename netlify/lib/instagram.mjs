@@ -276,3 +276,37 @@ export async function runInstagramSync({ pages = 1 } = {}) {
 export async function countNeedingPrice() {
   return (await allProducts()).filter((p) => p.source === "instagram" && !p.price).length;
 }
+
+// ---- Publishing -----------------------------------------------------------------
+// Instagram has no "drafts" in its API. A queued post is prepared in the owner page and
+// only goes to Instagram when the owner approves it. Needs the instagram_content_publish
+// permission on the token; without it Instagram refuses and nothing is posted.
+async function apiPost(url, fields) {
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams(fields).toString(),
+  });
+  let data = null;
+  try {
+    data = await res.json();
+  } catch {
+    /* not json */
+  }
+  if (!res.ok) throw new Error(data?.error?.message || `Instagram returned HTTP ${res.status}`);
+  return data;
+}
+
+export async function publishImageToInstagram({ imageUrl, caption }) {
+  const token = await currentToken();
+  if (!token) throw new Error("INSTAGRAM_TOKEN is not set in Netlify yet.");
+  const base = /^IG/.test(token) ? `${GRAPH}/me` : `${HOSTS[1]}/${await facebookInstagramId(token)}`;
+  try {
+    const created = await apiPost(`${base}/media`, { image_url: imageUrl, caption, access_token: token });
+    if (!created?.id) throw new Error("Instagram did not return a media id.");
+    const published = await apiPost(`${base}/media_publish`, { creation_id: created.id, access_token: token });
+    return { id: published?.id || created.id };
+  } catch (err) {
+    throw new Error(String(err.message || err).replace(/access_token=[^&\s]+/g, "access_token=***"));
+  }
+}

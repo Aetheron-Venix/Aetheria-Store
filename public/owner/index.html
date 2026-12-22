@@ -33,6 +33,7 @@
       <button class="tab on" data-tab="orders" role="tab">Orders <span class="count" id="new-count" hidden>0</span></button>
       <button class="tab" data-tab="products" role="tab">Products</button>
       <button class="tab" data-tab="instagram" role="tab">Instagram</button>
+      <button class="tab" data-tab="telegram" role="tab">Telegram</button>
       <span class="spacer"></span>
       <button class="btn ghost small" id="refresh" type="button">Refresh</button>
     </div>
@@ -77,6 +78,17 @@
         <button class="btn" id="ig-sync" type="button">Import now (reads back up to 200 posts)</button>
         <p class="muted small" style="margin-top:1rem">Posts you delete here are not imported again. Posts you edit are never overwritten.</p>
       </div>
+    </div>
+
+    <!-- telegram -->
+    <div id="tab-telegram" hidden>
+      <div class="panel">
+        <h2>Telegram import and Instagram queue</h2>
+        <p class="muted">Photo posts from your Telegram channels become products here. The website price is the post price plus the markup table. Instagram captions never show a price.</p>
+        <p id="tg-status" class="notice">Checking...</p>
+        <button class="btn small" id="tg-connect" type="button">Connect Telegram</button>
+      </div>
+      <div id="tg-queue"></div>
     </div>
   </section>
 </main>
