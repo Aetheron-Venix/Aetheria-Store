@@ -10,7 +10,7 @@ import {
   normalizeProductInput,
 } from "../lib/products.mjs";
 import { getCategories, normalizeCategories, saveCategories } from "../lib/categories.mjs";
-import { putBinary } from "../lib/store.mjs";
+import { putBinary, putManyJSON, listKeys, listBinaryKeys } from "../lib/store.mjs";
 import { runInstagramSync, instagramStatus, publishImageToInstagram } from "../lib/instagram.mjs";
 import { getJSON } from "../lib/store.mjs";
 import { tgApi, botToken, allowedChannels, instagramCaption, recomputeActive } from "../lib/telegram.mjs";
@@ -169,6 +169,62 @@ export default async (req) => {
       }
       const pages = Math.min(Math.max(Number(body.pages) || 4, 1), 8);
       return json(await runInstagramSync({ pages }));
+    }
+
+    // ---- Move everything over from the old Netlify site (safe to run again) ----
+    if (parts[0] === "migrate" && method === "POST") {
+      const body = await req.json().catch(() => ({}));
+      const old = String(body.url || "").trim().replace(/\/+$/, "");
+      if (!/^https:\/\/[a-z0-9.-]+$/i.test(old)) return json({ error: "Type the old site address, like https://aetheria-studio-shop.netlify.app" }, 400);
+      const login = await fetch(old + "/api/admin/login", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ password: String(body.password || "") }),
+      });
+      const auth = await login.json().catch(() => ({}));
+      if (!login.ok || !auth.token) return json({ error: auth.error || "The old site refused that password." }, 400);
+      const readOld = async (path) => {
+        const r = await fetch(old + "/api/admin/" + path, { headers: { authorization: "Bearer " + auth.token } });
+        if (!r.ok) throw new Error("Could not read " + path + " from the old site.");
+        return r.json();
+      };
+      const [oldProducts, oldOrders, oldCategories] = await Promise.all([readOld("products"), readOld("orders"), readOld("categories")]);
+
+      // Records: only the ones not here yet, so nothing you changed in the new shop is overwritten.
+      const haveProducts = new Set(await listKeys("products"));
+      const haveOrders = new Set(await listKeys("orders"));
+      const newProducts = (oldProducts.products || []).filter((p) => p?.id && !haveProducts.has(p.id));
+      const newOrders = (oldOrders.orders || []).filter((o) => o?.id && !haveOrders.has(o.id));
+      await putManyJSON("products", newProducts.map((p) => [p.id, p]));
+      await putManyJSON("orders", newOrders.map((o) => [o.id, o]));
+      if (!(await getJSON("meta", "categories")) && Array.isArray(oldCategories.categories) && oldCategories.categories.length) {
+        await saveCategories(oldCategories.categories);
+      }
+
+      // Photos: a limited number per tap, because Cloudflare's free plan limits outside calls per request.
+      const wanted = new Set();
+      for (const p of oldProducts.products || []) for (const u of p.images || []) if (/^\/img\/[A-Za-z0-9_-]{1,80}$/.test(u)) wanted.add(u.slice(5));
+      const haveImages = new Set(await listBinaryKeys("images"));
+      const missing = [...wanted].filter((k) => !haveImages.has(k));
+      let copied = 0;
+      for (const key of missing.slice(0, 18)) {
+        try {
+          const r = await fetch(old + "/img/" + key);
+          if (!r.ok) continue;
+          const type = (r.headers.get("content-type") || "image/jpeg").split(";")[0].trim();
+          await putBinary("images", key, await r.arrayBuffer(), type);
+          copied++;
+        } catch {
+          /* try again on the next tap */
+        }
+      }
+      return json({
+        ok: true,
+        products: newProducts.length,
+        orders: newOrders.length,
+        photosCopied: copied,
+        photosLeft: Math.max(missing.length - copied, 0),
+      });
     }
 
     // ---- Telegram: connect, and the approval queue for Instagram ----

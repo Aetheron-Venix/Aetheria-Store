@@ -1,4 +1,4 @@
-import { getJSON, putJSON, putBinary } from "./store.mjs";
+import { getJSON, putJSON, putBinary, listKeys } from "./store.mjs";
 import { getCategories, categoryFromCaption } from "./categories.mjs";
 import { CONFIG } from "./config.mjs";
 import {
@@ -218,6 +218,12 @@ export async function runInstagramSync({ pages = 1 } = {}) {
     if (!token) throw new Error("INSTAGRAM_TOKEN is not set in Netlify yet.");
     token = await refreshTokenIfNeeded(token);
     const categories = await getCategories();
+    // One query tells us which posts we already have, so skipped posts cost nothing.
+    const have = new Set(await listKeys("products", "ig"));
+    // Cloudflare's free plan allows about 50 outside calls per run, so each run takes
+    // only a few new posts. Tap "Import now" again to continue.
+    let calls = 6;
+    const CALL_BUDGET = 40;
 
     let url = null;
     let nextPath =
@@ -226,16 +232,16 @@ export async function runInstagramSync({ pages = 1 } = {}) {
       const data = url ? await apiGet(url) : await fetchFirstPage(token, nextPath);
       nextPath = null;
       for (const post of data?.data || []) {
-        if (outOfTime()) {
+        if (outOfTime() || calls >= CALL_BUDGET) {
           result.partial = true;
           break;
         }
-        const existing = await getProductIncludingDeleted("ig" + post.id);
-        if (existing) {
+        if (have.has("ig" + post.id)) {
           result.skipped++;
           continue;
         }
         const images = await imagesForPost(post, token);
+        calls += 2 + images.length * 2 + (post.media_type === "CAROUSEL_ALBUM" ? 1 : 0);
         const price = parsePriceFromCaption(post.caption);
         const now = new Date().toISOString();
         await saveProduct({
@@ -257,6 +263,7 @@ export async function runInstagramSync({ pages = 1 } = {}) {
         if (!price) result.needsPrice++;
       }
       url = data?.paging?.next || null;
+      calls += 1;
     }
     result.ok = true;
   } catch (err) {

@@ -3,11 +3,16 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Aetheria Studio online store on Netlify",
+  "description": "Aetheria Studio online store on Cloudflare",
   "engines": {
     "node": ">=18"
   },
-  "dependencies": {
-    "@netlify/blobs": "^8.1.0"
+  "dependencies": {},
+  "devDependencies": {
+    "wrangler": "^4.45.0"
+  },
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "dev": "wrangler dev"
   }
 }

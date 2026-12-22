@@ -70,7 +70,7 @@
   $all(".tab").forEach(function (t) {
     t.addEventListener("click", function () {
       $all(".tab").forEach(function (o) { o.classList.toggle("on", o === t); });
-      ["orders", "products", "instagram", "telegram"].forEach(function (n) { $("#tab-" + n).hidden = n !== t.getAttribute("data-tab"); });
+      ["orders", "products", "instagram", "telegram", "move"].forEach(function (n) { $("#tab-" + n).hidden = n !== t.getAttribute("data-tab"); });
       if (t.getAttribute("data-tab") === "instagram") loadIgStatus();
       if (t.getAttribute("data-tab") === "telegram") loadTelegram();
     });
@@ -396,6 +396,16 @@
       });
     }).catch(function (e) { host.textContent = e.message; });
   }
+
+  // ---------- Move from Netlify ----------
+  $("#mv-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var b = $("#mv-go"), box = $("#mv-status"); b.disabled = true; b.textContent = "Copying..."; box.hidden = true;
+    api("migrate", { method: "POST", body: { url: $("#mv-url").value, password: $("#mv-pw").value } }).then(function (d) {
+      box.textContent = "Copied " + d.products + " products, " + d.orders + " orders and " + d.photosCopied + " photos." + (d.photosLeft ? "\n" + d.photosLeft + " photos are left. Tap Copy now again." : "\nAll photos are here. You can check the Products tab.");
+      box.hidden = false; refresh();
+    }).catch(function (err) { box.textContent = err.message; box.hidden = false; }).then(function () { b.disabled = false; b.textContent = "Copy now"; });
+  });
 
   // ---------- start ----------
   if (token) showApp(); else showLogin();
