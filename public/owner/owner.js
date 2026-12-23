@@ -70,9 +70,10 @@
   $all(".tab").forEach(function (t) {
     t.addEventListener("click", function () {
       $all(".tab").forEach(function (o) { o.classList.toggle("on", o === t); });
-      ["orders", "products", "instagram", "telegram", "move"].forEach(function (n) { $("#tab-" + n).hidden = n !== t.getAttribute("data-tab"); });
+      ["orders", "products", "instagram", "telegram", "posts", "move"].forEach(function (n) { $("#tab-" + n).hidden = n !== t.getAttribute("data-tab"); });
       if (t.getAttribute("data-tab") === "instagram") loadIgStatus();
       if (t.getAttribute("data-tab") === "telegram") loadTelegram();
+      if (t.getAttribute("data-tab") === "posts") loadPosts();
     });
   });
   $("#refresh").addEventListener("click", refresh);
@@ -347,6 +348,92 @@
     }).catch(function (e) { toast(e.message); }).then(function () { b.disabled = false; b.textContent = "Import now (reads back up to 200 posts)"; });
   });
 
+  // ---------- Posts ----------
+  var posts = [], shown = 10;
+  function loadPosts() {
+    api("queue").then(function (d) { posts = d.items || []; renderPosts(); }).catch(function (e) { toast(e.message); });
+  }
+  function renderPosts() {
+    var host = $("#q-list"); host.textContent = "";
+    var text = $("#q-search").value.trim().toLowerCase(), posted = $("#q-filter").value === "posted";
+    var rows = posts.filter(function (p) { return p.posted === posted && p.title.toLowerCase().indexOf(text) !== -1; });
+    $("#q-count").textContent = rows.length + (posted ? " posted" : " waiting");
+    rows.slice(0, shown).forEach(function (p) { host.appendChild(postCard(p)); });
+    $("#q-more").hidden = rows.length <= shown;
+  }
+  function postCard(p) {
+    var caption = el("textarea", { rows: "8", style: "width:100%" });
+    caption.value = p.caption;
+    var rights = el("input", { type: "checkbox" });
+    rights.checked = p.rightsConfirmed;
+    var files = null;
+
+    function allowed() {
+      if (p.brandFound && !rights.checked) { toast("Tick the rights box first"); return false; }
+      return true;
+    }
+    function send(action) {
+      return api("queue/" + encodeURIComponent(p.id), { method: "POST", body: { action: action, rights: rights.checked, caption: caption.value } });
+    }
+    function act(action, message) {
+      send(action).then(function () { toast(message); if (action !== "save") loadPosts(); }).catch(function (e) { toast(e.message); });
+    }
+    function copy() {
+      return navigator.clipboard.writeText(caption.value).then(function () { return true; }, function () { caption.select(); return false; });
+    }
+    // Phones only allow sharing right after a tap, so the photos are fetched first and shared on a second tap.
+    function share(btn) {
+      if (!allowed()) return;
+      if (files) {
+        copy();
+        navigator.share({ files: files, text: caption.value }).catch(function (e) { if (e.name !== "AbortError") toast("Sharing failed. Save the photos instead."); });
+        return;
+      }
+      btn.disabled = true; btn.textContent = "Getting photos...";
+      Promise.all(p.images.map(function (src, i) {
+        return fetch(src).then(function (r) { if (!r.ok) throw new Error(); return r.blob(); }).then(function (b) {
+          return new File([b], p.id + "-" + (i + 1) + "." + (b.type.split("/")[1] || "jpg").replace("jpeg", "jpg"), { type: b.type });
+        });
+      })).then(function (list) {
+        if (!navigator.canShare || !navigator.canShare({ files: list })) throw new Error();
+        files = list; btn.disabled = false; btn.textContent = "Tap again to share";
+      }).catch(function () { btn.disabled = false; btn.textContent = "Share to Instagram"; toast("Sharing is not available here. Save the photos and copy the caption."); });
+    }
+
+    var card = el("div", { class: "panel", style: "margin-top:1rem" }, [
+      el("h3", { text: p.title }),
+      el("div", { style: "display:flex;gap:.5rem;overflow-x:auto" }, p.images.map(function (src, i) {
+        return el("a", { href: src, download: p.id + "-" + (i + 1) + ".jpg" }, [el("img", { src: src, alt: "", loading: "lazy", style: "height:140px;border-radius:10px" })]);
+      })),
+      el("p", { class: "muted", text: "Tap a photo to save it." })
+    ]);
+    if (p.blocked) card.appendChild(el("p", { class: "error", text: "Replica or quality-grade wording found. This cannot be posted." }));
+    if (p.error) card.appendChild(el("p", { class: "error", text: p.error }));
+    card.appendChild(caption);
+    if (p.brandFound && !p.blocked) card.appendChild(el("label", {}, [rights, " A brand name was found. I have the rights to sell and post this."]));
+    var buttons = el("div", { class: "toolbar", style: "margin-top:.8rem" });
+    function button(label, cls, fn) {
+      var b = el("button", { type: "button", class: "btn small " + cls, text: label });
+      b.addEventListener("click", function () { fn(b); });
+      buttons.appendChild(b);
+    }
+    if (!p.blocked) {
+      button("Share to Instagram", "", share);
+      button("Copy caption", "ghost", function () { if (allowed()) copy().then(function (ok) { toast(ok ? "Caption copied" : "Press and hold to copy"); }); });
+      button("Save caption", "ghost", function () { if (allowed()) act("save", "Saved"); });
+      if (!p.posted) {
+        button("Post first photo now", "ghost", function () { if (allowed() && window.confirm("Post this to Instagram now?")) act("publish", "Posted"); });
+        button("Mark as posted", "ghost", function () { if (allowed()) act("posted", "Marked as posted"); });
+      }
+    }
+    button("Remove from queue", "danger", function () { if (window.confirm("Remove from the queue? It stays in your shop.")) act("remove", "Removed"); });
+    card.appendChild(buttons);
+    return card;
+  }
+  $("#q-search").addEventListener("input", function () { shown = 10; renderPosts(); });
+  $("#q-filter").addEventListener("change", function () { shown = 10; renderPosts(); });
+  $("#q-more").addEventListener("click", function () { shown += 10; renderPosts(); });
+
   // ---------- Telegram ----------
   function loadTelegram() {
     var box = $("#tg-status");
@@ -359,44 +446,10 @@
       if (d.lastUpdate) lines.push("Last import: " + when(d.lastUpdate.at));
       box.textContent = lines.join("\n");
     }).catch(function (e) { box.textContent = e.message; });
-    loadQueue();
   }
   $("#tg-connect").addEventListener("click", function () {
     api("telegram/setup", { method: "POST" }).then(function () { toast("Telegram connected"); loadTelegram(); }).catch(function (e) { toast(e.message); });
   });
-  function loadQueue() {
-    var host = $("#tg-queue"); host.textContent = "";
-    api("telegram/queue").then(function (d) {
-      var items = d.items || [];
-      if (!items.length) { host.appendChild(el("p", { class: "muted", text: "Nothing imported from Telegram yet." })); return; }
-      items.forEach(function (p) {
-        var rights = el("input", { type: "checkbox" }); rights.checked = Boolean(p.rightsConfirmed);
-        var cap = el("textarea", { rows: "4", readonly: "readonly" }); cap.value = p.igCaption;
-        var state = { pending: "Waiting for you", ready: "Draft ready", posted: "Posted to Instagram", failed: "Instagram refused it", blocked: "Held back" }[p.igStatus] || p.igStatus;
-        var note = p.blocked ? "Replica or quality-grade wording found. This cannot be posted from the queue." : (p.brandFound ? "A brand name was found. Confirm below that you have the rights." : "");
-        function act(action) {
-          api("telegram/queue/" + encodeURIComponent(p.id), { method: "POST", body: { action: action, rights: rights.checked } })
-            .then(function () { toast(action === "approve" ? "Posted" : "Done"); loadQueue(); refresh(); })
-            .catch(function (e) { toast(e.message); loadQueue(); });
-        }
-        var kids = [
-          el("strong", { text: p.title }),
-          el("div", { class: "muted small", text: (p.rawPrice ? "Post price " + inr(p.rawPrice) + " \u2192 website " + inr(p.price) : "No price in the post") + " \u00B7 " + state + (p.kind === "video" ? " \u00B7 Video" : "") }),
-        ];
-        if (p.images && p.images[0]) kids.push(el("img", { src: p.images[0], alt: "", style: "max-width:120px;border-radius:8px;margin:.5rem 0" }));
-        if (note) kids.push(el("p", { class: "notice", text: note }));
-        kids.push(cap);
-        if (p.brandFound && !p.blocked) kids.push(el("label", {}, [rights, " I have the rights to sell and post this"]));
-        if (!p.blocked) {
-          kids.push(el("button", { class: "btn small", type: "button", text: "Approve and post", onclick: function () { act("approve"); } }));
-          kids.push(el("button", { class: "btn ghost small", type: "button", text: "Save as draft", onclick: function () { act("draft"); } }));
-        }
-        kids.push(el("button", { class: "btn ghost small", type: "button", text: "Reject", onclick: function () { act("reject"); } }));
-        host.appendChild(el("div", { class: "panel" }, kids));
-      });
-    }).catch(function (e) { host.textContent = e.message; });
-  }
-
   // ---------- Move from Netlify ----------
   $("#mv-form").addEventListener("submit", function (e) {
     e.preventDefault();

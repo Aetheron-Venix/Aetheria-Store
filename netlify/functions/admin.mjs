@@ -13,7 +13,7 @@ import { getCategories, normalizeCategories, saveCategories } from "../lib/categ
 import { putBinary, putManyJSON, listKeys, listBinaryKeys } from "../lib/store.mjs";
 import { runInstagramSync, instagramStatus, publishImageToInstagram } from "../lib/instagram.mjs";
 import { getJSON } from "../lib/store.mjs";
-import { tgApi, botToken, allowedChannels, instagramCaption, recomputeActive } from "../lib/telegram.mjs";
+import { tgApi, botToken, allowedChannels, instagramCaption, productFlags, stripPrices, recomputeActive } from "../lib/telegram.mjs";
 import { siteUrl } from "../lib/util.mjs";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -246,52 +246,74 @@ export default async (req) => {
       });
       return json({ ok: true });
     }
-    if (parts[0] === "telegram" && parts[1] === "queue" && !parts[2] && method === "GET") {
+    // ---- Posts: every product, ready to share or post to Instagram ----
+    if (parts[0] === "queue" && !parts[1] && method === "GET") {
       const base = siteUrl(req);
-      const rows = (await allProducts()).filter((p) => p.source === "telegram" && p.igStatus !== "rejected");
-      return json({ items: rows.map((p) => ({ ...p, igCaption: instagramCaption(p, base) })) });
+      const rows = (await allProducts())
+        .filter((p) => (p.images || []).length && p.igStatus !== "rejected" && !p.queueHidden)
+        .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+      return json({
+        items: rows.map((p) => ({
+          id: p.id,
+          title: p.title,
+          images: p.images,
+          kind: p.kind || "photo",
+          posted: p.igStatus === "posted",
+          error: p.igStatus === "failed" ? p.igError : "",
+          rightsConfirmed: Boolean(p.rightsConfirmed),
+          caption: p.queueCaption || instagramCaption(p, base),
+          ...productFlags(p),
+        })),
+      });
     }
-    if (parts[0] === "telegram" && parts[1] === "queue" && parts[2] && method === "POST") {
-      const p = await getProductIncludingDeleted(parts[2]);
-      if (!p || p.deleted || p.source !== "telegram") return json({ error: "Item not found." }, 404);
+    if (parts[0] === "queue" && parts[1] && method === "POST") {
+      const p = await getProductIncludingDeleted(parts[1]);
+      if (!p || p.deleted) return json({ error: "Item not found." }, 404);
       const body = await req.json().catch(() => ({}));
-      const now = new Date().toISOString();
-      if (body.action === "reject") {
-        const next = { ...p, igStatus: "rejected", updatedAt: now };
-        next.active = recomputeActive(next);
+      const next = { ...p, updatedAt: new Date().toISOString() };
+      if (typeof body.caption === "string") next.queueCaption = stripPrices(body.caption).slice(0, 2200);
+
+      // Removing from the queue never changes what the shop shows.
+      if (body.action === "remove") {
+        next.queueHidden = true;
         await saveProduct(next);
         return json({ ok: true });
       }
-      if (p.blocked) return json({ error: "This post uses replica or quality-grade wording, so it cannot be posted from the queue." }, 400);
-      const confirmed = Boolean(body.rights) || p.rightsConfirmed;
-      if (p.brandFound && !confirmed) return json({ error: "A brand name was found. Tick \"I have the rights to sell and post this\" first." }, 400);
-      let next = { ...p, rightsConfirmed: confirmed, updatedAt: now };
-      next.active = recomputeActive(next);
-      if (body.action === "draft") {
-        next.igStatus = "ready";
+      const flags = productFlags(p);
+      if (flags.blocked) return json({ error: "This item uses replica or quality-grade wording, so it cannot be posted." }, 400);
+      next.rightsConfirmed = Boolean(body.rights) || Boolean(p.rightsConfirmed);
+      if (flags.brandFound && !next.rightsConfirmed) return json({ error: "A brand name was found. Tick \"I have the rights to sell and post this\" first." }, 400);
+      // Telegram items stay off the website until their brand rights are confirmed.
+      if (p.source === "telegram") next.active = recomputeActive(next);
+
+      if (body.action === "posted") {
+        next.igStatus = "posted";
         await saveProduct(next);
-        return json({ ok: true, status: "ready" });
+        return json({ ok: true });
       }
-      if (body.action !== "approve") return json({ error: "Unknown action." }, 400);
-      if (p.kind === "video" || !(p.images || []).length) {
-        next.igStatus = "ready";
+      if (body.action === "save") {
         await saveProduct(next);
-        return json({ error: "Videos and reels cannot be posted from here yet. The caption is ready to copy; upload the reel in the Instagram app.", status: "ready" }, 400);
+        return json({ ok: true });
       }
+      if (body.action !== "publish") return json({ error: "Unknown action." }, 400);
+      if (p.igStatus === "posted") return json({ error: "Already posted." }, 400);
+      if (p.kind === "video" || !(p.images || []).length) return json({ error: "Reels cannot be posted from here. Use Share or upload it in the Instagram app." }, 400);
       const base = siteUrl(req);
       const first = p.images[0];
-      const imageUrl = first.startsWith("/") ? base + first : first;
       try {
-        const out = await publishImageToInstagram({ imageUrl, caption: instagramCaption(p, base) });
+        const out = await publishImageToInstagram({
+          imageUrl: first.startsWith("/") ? base + first : first,
+          caption: next.queueCaption || instagramCaption(p, base),
+        });
         next.igStatus = "posted";
         next.igMediaId = out.id;
         await saveProduct(next);
-        return json({ ok: true, status: "posted" });
+        return json({ ok: true });
       } catch (err) {
         next.igStatus = "failed";
         next.igError = String(err.message || err).slice(0, 300);
         await saveProduct(next);
-        return json({ error: "Instagram refused the post: " + next.igError + " (it needs the instagram_content_publish permission on your token). The caption is saved so you can post it by hand.", status: "failed" }, 400);
+        return json({ error: "Instagram refused the post: " + next.igError + " You can still use Share." }, 400);
       }
     }
 

@@ -34,6 +34,7 @@
       <button class="tab" data-tab="products" role="tab">Products</button>
       <button class="tab" data-tab="instagram" role="tab">Instagram</button>
       <button class="tab" data-tab="telegram" role="tab">Telegram</button>
+      <button class="tab" data-tab="posts" role="tab">Posts</button>
       <button class="tab" data-tab="move" role="tab">Move</button>
       <span class="spacer"></span>
       <button class="btn ghost small" id="refresh" type="button">Refresh</button>
@@ -98,12 +99,25 @@
     <!-- telegram -->
     <div id="tab-telegram" hidden>
       <div class="panel">
-        <h2>Telegram import and Instagram queue</h2>
+        <h2>Telegram import</h2>
         <p class="muted">Photo posts from your Telegram channels become products here. The website price is the post price plus the markup table. Instagram captions never show a price.</p>
         <p id="tg-status" class="notice">Checking...</p>
         <button class="btn small" id="tg-connect" type="button">Connect Telegram</button>
       </div>
-      <div id="tg-queue"></div>
+    </div>
+
+    <div id="tab-posts" hidden>
+      <div class="panel">
+        <h2>Posts waiting for Instagram</h2>
+        <p class="muted">Each product with its photos and caption. Share sends the photos to Instagram and copies the caption, so you can paste it. Captions never show a price.</p>
+        <div class="toolbar">
+          <input id="q-search" type="search" placeholder="Search title...">
+          <select id="q-filter"><option value="waiting">Waiting</option><option value="posted">Posted</option></select>
+        </div>
+        <p id="q-count" class="muted"></p>
+      </div>
+      <div id="q-list"></div>
+      <button class="btn ghost small" id="q-more" type="button" hidden>Show more</button>
     </div>
   </section>
 </main>

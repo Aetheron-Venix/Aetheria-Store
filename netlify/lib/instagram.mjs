@@ -220,6 +220,9 @@ export async function runInstagramSync({ pages = 1 } = {}) {
     const categories = await getCategories();
     // One query tells us which posts we already have, so skipped posts cost nothing.
     const have = new Set(await listKeys("products", "ig"));
+    // Our own reposts carry the product link (or a saved media id), so they are not imported twice.
+    const ids = new Set(await listKeys("products"));
+    const reposted = new Set((await allProducts()).map((p) => p.igMediaId).filter(Boolean));
     // Cloudflare's free plan allows about 50 outside calls per run, so each run takes
     // only a few new posts. Tap "Import now" again to continue.
     let calls = 6;
@@ -236,7 +239,8 @@ export async function runInstagramSync({ pages = 1 } = {}) {
           result.partial = true;
           break;
         }
-        if (have.has("ig" + post.id)) {
+        const linked = /\/p\/([A-Za-z0-9_-]+)/.exec(post.caption || "")?.[1];
+        if (have.has("ig" + post.id) || reposted.has(post.id) || ids.has(linked)) {
           result.skipped++;
           continue;
         }

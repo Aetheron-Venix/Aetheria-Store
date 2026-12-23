@@ -105,6 +105,9 @@ export function queueFlags(text, titleResult) {
 // Removes rupee amounts so a caption never shows a price.
 export function stripPrices(text) {
   return String(text || "")
+    // A line that is only about the price goes away completely.
+    .replace(/^[^\p{L}\p{N}\n]*(?:price|mrp|rate)\b[^\n]*\d[^\n]*$/gimu, "")
+    .replace(/\b(?:price|mrp|rate)\b\s*[:\-=]?\s*(?:₹|rs\.?|inr)?\s*[:\-]?\s*\d[\d,]*(?:\.\d+)?(?:\s*\/-)?/gi, "")
     .replace(/(?:₹|rs\.?|inr)\s*[:\-]?\s*\d[\d,]*(?:\.\d+)?(?:\s*\/-)?/gi, "")
     .replace(/\bprice\s*[:\-]?\s*\d[\d,]*(?:\.\d+)?/gi, "")
     .replace(/\d[\d,]*\s*\/-/g, "")
@@ -113,10 +116,22 @@ export function stripPrices(text) {
     .trim();
 }
 
-// The Instagram caption: plain title, no price, and a pointer to DMs and the website.
+// The Instagram caption: title and details, no price, and a pointer to DMs and the website.
 export function instagramCaption(product, baseUrl) {
   const link = baseUrl ? `${baseUrl.replace(/\/+$/, "")}/p/${product.id}` : "";
-  return [product.title, "", "DM us now, or check our website for details.", link].filter((l, i) => l || i === 1).join("\n").trim();
+  const title = stripPrices(product.title);
+  let details = stripPrices(product.description);
+  if (details.startsWith(title)) details = details.slice(title.length).trim();
+  details = details.slice(0, 1500).trim();
+  return [title, details, "DM us now, or check our website for details.", link].filter(Boolean).join("\n\n");
+}
+
+// Safety flags for any product, wherever it was imported from.
+export function productFlags(p) {
+  const text = [p.title, p.description, ...(p.details || [])].join("\n");
+  const title = sanitizeProductTitle({ rawTitle: p.title || "", caption: text, category: "Accessories" });
+  const flags = queueFlags(text, title);
+  return { blocked: Boolean(p.blocked) || flags.blocked, brandFound: Boolean(p.brandFound) || flags.brandFound };
 }
 
 // ---- Import of one Telegram post ------------------------------------------
