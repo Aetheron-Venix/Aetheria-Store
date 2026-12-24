@@ -243,6 +243,8 @@ export default async (req) => {
         url: siteUrl(req) + "/api/telegram",
         secret_token: process.env.TELEGRAM_WEBHOOK_SECRET,
         allowed_updates: ["channel_post", "message"],
+        // One update at a time, so photos of an album cannot overwrite each other's caption.
+        max_connections: 1,
       });
       return json({ ok: true });
     }

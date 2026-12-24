@@ -134,6 +134,21 @@ export function productFlags(p) {
   return { blocked: Boolean(p.blocked) || flags.blocked, brandFound: Boolean(p.brandFound) || flags.brandFound };
 }
 
+// Adds a separate text message to the photos just before it, if they arrived without a caption.
+async function attachText(chatId, msg) {
+  const text = String(msg.text || "").trim();
+  if (!text || text.startsWith("/")) return { ignored: "no media" };
+  const last = await getJSON("meta", "tg-last-post");
+  if (!last || last.chat !== chatId || (msg.date || 0) - last.date > 120) return { ignored: "no media" };
+  const existing = await getProductIncludingDeleted(last.id);
+  if (!existing || existing.deleted || existing.title !== "Untitled post") return { ignored: "no media" };
+  const next = { ...existing, ...(await fieldsFromCaption(text)), updatedAt: new Date().toISOString() };
+  if (next.blocked) next.igStatus = "blocked";
+  next.active = recomputeActive(next);
+  await saveProduct(next);
+  return { updated: last.id };
+}
+
 // ---- Import of one Telegram post ------------------------------------------
 async function seen(update) {
   await putJSON("meta", "tg-last-update", { at: new Date().toISOString(), keys: Object.keys(update || {}) });
@@ -153,7 +168,8 @@ export async function handleUpdate(update) {
 
   const photo = Array.isArray(msg.photo) && msg.photo.length ? msg.photo[msg.photo.length - 1] : null;
   const video = msg.video || null;
-  if (!photo && !video) return { ignored: "no media" };
+  // Some channels send the caption as its own message right after the photos.
+  if (!photo && !video) return attachText(chatId, msg);
 
   const groupKey = msg.media_group_id ? `g${msg.media_group_id}` : `m${msg.message_id}`;
   const id = `tg${chatId.replace(/[^0-9]/g, "")}-${groupKey}`.slice(0, 60);
@@ -170,6 +186,7 @@ export async function handleUpdate(update) {
     }
   }
 
+  await putJSON("meta", "tg-last-post", { id, chat: chatId, date: msg.date || 0 });
   const existing = await getProductIncludingDeleted(id);
   if (existing) {
     // Further photos of the same album are added to the same product.
