@@ -8,7 +8,7 @@ Contact: +91 73567 80923
 - Private owner page at `/owner/`: orders with full customer details and addresses, status changes, CSV export, product management, Instagram import
 - Categories (Watches, Dresses, Shoes, RC Cars, Accessories by default): filter tabs in the shop, a category picker on each product, and a Categories button on the owner Products tab to add, rename or remove them
 - Every product has its own shareable page at `/p/<id>`
-- Google Shopping product feed at `/feed.xml`, plus `/sitemap.xml` and `/robots.txt`
+- `/sitemap.xml` and `/robots.txt`
 - Instagram posts are imported automatically every hour
 
 There is no build step. The pages are plain HTML in `public/`, and the backend is in `netlify/functions/`.
@@ -63,12 +63,6 @@ Needs a Professional (Business or Creator) Instagram account.
 A hashtag in the caption files the post in a category: `#watches`, `#dresses`, `#shoes`, `#rccars`, `#accessories` (singular such as `#watch` also works, and new categories you add work the same way by their name). No matching hashtag means no category; pick one in Products.
 
 Posts with a price in the caption (`₹1,299`, `Rs 450`, `Price: 799`, `799/-`) go live automatically. Posts without a price are added hidden; set a price in Products and tick "Visible". The token renews itself.
-
-### Google Shopping
-1. Open Google Merchant Center and verify and claim your website.
-2. Products > Feeds > add a feed with "Scheduled fetch" and the address `https://YOUR-SITE/feed.xml`.
-3. Enter shipping and returns in Merchant Center so they match `public/policies.html`.
-4. Products need a photo and a price to appear in the feed. Google review can take days.
 
 ## Things to know and to edit
 

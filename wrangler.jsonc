@@ -6,7 +6,7 @@
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
-    "run_worker_first": ["/api/*", "/img/*", "/p/*", "/feed.xml", "/sitemap.xml", "/robots.txt"]
+    "run_worker_first": ["/api/*", "/img/*", "/p/*", "/sitemap.xml", "/robots.txt"]
   },
   // Wrangler creates these two on the first deploy (no ids needed).
   "d1_databases": [{ "binding": "DB", "database_name": "aetheria-store" }],

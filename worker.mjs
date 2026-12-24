@@ -2,7 +2,6 @@
 // used on Netlify, and runs the hourly Instagram import.
 import * as admin from "./netlify/functions/admin.mjs";
 import * as config from "./netlify/functions/config.mjs";
-import * as feed from "./netlify/functions/feed.mjs";
 import * as image from "./netlify/functions/image.mjs";
 import * as order from "./netlify/functions/order.mjs";
 import * as productPage from "./netlify/functions/product-page.mjs";
@@ -35,7 +34,7 @@ function compile(path) {
   return { re, names };
 }
 
-const routes = [admin, config, feed, image, order, productPage, products, razorpayVerify, razorpayWebhook, robots, sitemap, telegram]
+const routes = [admin, config, image, order, productPage, products, razorpayVerify, razorpayWebhook, robots, sitemap, telegram]
   .filter((m) => m.config?.path)
   .map((m) => ({ handler: m.default, ...compile(m.config.path) }));
 
